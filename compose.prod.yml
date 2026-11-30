@@ -1,0 +1,33 @@
+name: rumo-bd-prod
+
+services:
+  postgres:
+    image: postgres:19.0-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rumo
+      POSTGRES_USER: rumo_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rumo_admin", "-d", "rumo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+secrets:
+  postgres_password:
+    file: ${RUMO_POSTGRES_PASSWORD_FILE:?Defina o caminho do arquivo com a senha administrativa}
+
+volumes:
+  postgres-data:
+
+networks:
+  backend:
+    external: true
+    name: ${RUMO_PROD_NETWORK:-rumo-insights-prod}

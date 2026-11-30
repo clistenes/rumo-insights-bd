@@ -1,0 +1,26 @@
+name: rumo-bd-dev
+
+services:
+  postgres:
+    image: postgres:19.0-trixie
+    environment:
+      POSTGRES_DB: rumo
+      POSTGRES_USER: rumo_dev
+      POSTGRES_PASSWORD: ${RUMO_DB_PASSWORD:-rumo_dev_local}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rumo_dev", "-d", "rumo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+
+networks:
+  backend:
+    external: true
+    name: ${RUMO_DEV_NETWORK:-rumo-insights-dev}
