@@ -55,3 +55,13 @@ docker compose -f compose.prod.yml exec -T postgres sh /usr/local/bin/rumo-migra
 ```
 
 A migração roda com o usuário administrativo do banco dentro do container. A API usa outro usuário, com os privilégios exigidos pelo módulo que está em operação.
+
+## Dados fictícios da etapa 1
+
+Na raiz de `bd/`, com a migração inicial aplicada, carregue os cadastros da demonstração:
+
+```sh
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage1_demo.sql
+```
+
+O arquivo cria duas clientes, uma consultoria e as contas fictícias usadas no ambiente local. Uma nova execução preserva as revogações já registradas. Para reativar uma atribuição voluntariamente, crie um novo vínculo pela demonstração.
