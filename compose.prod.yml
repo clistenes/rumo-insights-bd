@@ -12,6 +12,8 @@ services:
       - postgres_password
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ./migrate.sh:/usr/local/bin/rumo-migrate:ro
+      - ./migrations:/migrations:ro
     networks:
       - backend
     healthcheck:
