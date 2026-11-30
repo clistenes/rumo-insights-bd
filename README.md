@@ -2,28 +2,43 @@
 
 PostgreSQL 19.0 em Docker, com volume persistente e migrações SQL numeradas. O Compose cria o banco `rumo` ao inicializar um volume novo. A migração cria a estrutura de dados nesse banco.
 
-## Criar o banco de desenvolvimento
+## Iniciar o banco de desenvolvimento
 
-Na raiz deste repositório, com Docker e Compose ativos, criar a rede uma vez no computador e executar os demais comandos.
+Execute os comandos na raiz de `bd/`, com Docker e Compose ativos. Crie a rede compartilhada uma vez por computador. Se ela já existir, pule este comando.
 
 ```sh
 docker network create rumo-insights-dev
+```
+
+O Compose usa a imagem oficial `postgres:19.0-trixie`. O comando `up` baixa a imagem se ela estiver ausente e espera o PostgreSQL ficar saudável. Em seguida, aplique as migrações.
+
+```sh
 docker compose up -d --wait postgres
 docker compose exec -T postgres sh /usr/local/bin/rumo-migrate
 ```
 
-Se a rede já existir, partir do `docker compose up`. A API acessa `postgres:5432` pela rede Docker. Para consultar o banco ou checar o histórico:
+## Consultar e operar o container
+
+| Tarefa | Comando |
+| --- | --- |
+| Consultar o status | `docker compose ps postgres` |
+| Acompanhar os logs | `docker compose logs -f postgres` |
+| Abrir o cliente SQL | `docker compose exec postgres psql -U rumo_dev -d rumo` |
+| Parar o banco e preservar o volume | `docker compose stop postgres` |
+
+Para ver as migrações registradas:
 
 ```sh
-docker compose exec postgres psql -U rumo_dev -d rumo
 docker compose exec -T postgres psql -U rumo_dev -d rumo -c "SELECT version, filename, applied_at FROM rumo_meta.schema_migrations ORDER BY version;"
 ```
 
-A senha local é configurável por `RUMO_DB_PASSWORD` e deve coincidir com a da API. O PostgreSQL lê a senha de inicialização ao criar o volume pela primeira vez. `docker compose stop postgres` para o serviço e conserva o volume.
+A API acessa `postgres:5432` pela rede Docker. A senha local é configurável por `RUMO_DB_PASSWORD` e deve coincidir com a da API. O PostgreSQL lê a senha de inicialização ao criar o volume pela primeira vez.
+
+Com o banco pronto, veja o [guia da API](../api/README.md) e o [guia do frontend](../app/README.md) para subir o ambiente completo.
 
 ## Evoluir o schema
 
-A primeira migração cria organizações e carteiras, cadastros de pessoas e contas, concessões de acesso, unidades, setores e funções, versões do instrumento, ciclos e suas liberações, convites, submissões e auditoria. As submissões ficam em um schema separado, sem vínculo direto a pessoa, conta ou convite. O schema inicial nasce sem dados de exemplo. Acrescentar apuração, Jornada, planos e documentos em migrações dos respectivos módulos, conforme os contratos da API.
+A primeira migração cria organizações e carteiras, cadastros de pessoas e contas, concessões de acesso, unidades, setores e funções, versões do instrumento, ciclos e suas liberações, convites, submissões e auditoria. As submissões ficam em um schema separado, sem vínculo direto a pessoa, conta ou convite. O schema inicial nasce sem dados de exemplo. Acrescentar apuração, Jornada, planos e documentos em migrações dos respectivos módulos, conforme os contratos da API. Veja o [modelo de dados](docs/modelo-de-dados.md).
 
 1. Criar o próximo arquivo em `migrations/`, por exemplo `0002_nome_da_alteracao.sql`. Usar quatro dígitos e um nome em minúsculas com palavras separadas por sublinhado.
 2. Manter cada arquivo já aplicado intacto. Para corrigir algo, criar outra versão.
