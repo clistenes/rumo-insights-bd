@@ -108,3 +108,5 @@ docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo <
 A apuração usa a abrangência e o instrumento congelados no ciclo. A [migração 0006](migrations/0006_cycle_assessments.sql) acrescenta o resultado agregado, as ações obrigatórias e as revisões técnicas. Os controles de liberação usam a tabela de liberações já existente.
 
 A migração 0007 preserva cada revisão da síntese qualitativa por ciclo, recorte e tema. A revisão registra as fontes consideradas, a autoria e a liberação. As respostas abertas originais permanecem no schema da coleta.
+
+A migração 0008 registra notas técnicas de entrevistas, observações, grupos de discussão e documentos. Os códigos de participantes são pseudônimos de campo usados na contagem distinta do ciclo. O modelo não vincula esses códigos às submissões anônimas do questionário.
