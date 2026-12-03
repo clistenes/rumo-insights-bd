@@ -46,6 +46,26 @@ A primeira migração cria organizações e carteiras, cadastros de pessoas e co
 
 O executor aplica as pendências em ordem dentro de uma transação, serializa execuções concorrentes e registra versão, nome, hash SHA-256 e data. Uma nova execução ignora versões já aplicadas. O lote é revertido se qualquer comando falhar. Os scripts devem usar SQL compatível com transações e deixar o controle de transação com o executor. A pasta de migrações é montada como somente leitura nos containers.
 
+## Cópia e conferência em desenvolvimento
+
+O volume do Compose permanece disponível após `docker compose stop postgres`. Para guardar uma cópia lógica em um diretório local, use o formato de arquivo do PostgreSQL. O comando imprime a pasta temporária que recebeu a cópia.
+
+```sh
+backup_dir=$(mktemp -d)
+docker compose exec -T postgres pg_dump -Fc --no-owner --no-acl -U rumo_dev rumo > "$backup_dir/rumo.dump"
+echo "$backup_dir"
+```
+
+Para conferir a cópia, crie um banco vazio separado no PostgreSQL de desenvolvimento. Os comandos a seguir usam o nome `rumo_conferencia` para uma primeira conferência. Escolha outro nome livre caso já exista.
+
+```sh
+docker compose exec -T postgres createdb -U rumo_dev -T template0 rumo_conferencia
+docker compose exec -T postgres pg_restore --exit-on-error --single-transaction --no-owner --no-acl -U rumo_dev -d rumo_conferencia < "$backup_dir/rumo.dump"
+docker compose exec -T -e POSTGRES_DB=rumo_conferencia postgres sh /usr/local/bin/rumo-migrate
+```
+
+Compare as contagens de ciclos, submissões e eventos na origem e no destino considerando o instante da cópia. Com o checkout correspondente à origem, o executor reconhece as migrações pelos hashes. Em 02/12/2026 essa restauração foi conferida com dados fictícios em uma instância PostgreSQL 19 isolada. [Evidência no plano](../api/docs/plano-execucao.md#ponto-de-retomada-de-02122026--etapa-2)
+
 ## Produção
 
 De acordo com a preparação do ambiente, usar o banco já iniciado com `compose.prod.yml` e com `RUMO_POSTGRES_PASSWORD_FILE` apontando para o arquivo protegido da senha administrativa. Fazer backup e validar a restauração conforme a rotina de operação. A partir da raiz de `bd/`, aplicar a migração antes de liberar a versão dependente da API.
@@ -65,3 +85,24 @@ docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo <
 ```
 
 O arquivo cria duas clientes, uma consultoria e as contas fictícias usadas no ambiente local. Uma nova execução preserva as revogações já registradas. Para reativar uma atribuição voluntariamente, crie um novo vínculo pela demonstração.
+
+## Dados fictícios da etapa 2
+
+Com as migrações aplicadas e a carga da etapa 1 presente, carregue o instrumento do pacote V8.1.12, os setores da Alfa e da Beta e a conta de acompanhamento da Alfa.
+
+```sh
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage2_demo.sql
+```
+
+A carga pode ser repetida. A administradora da cliente concede a essa conta acesso a cada ciclo oficial pela interface. A definição de demonstração contém os 40 itens fechados, as sete escalas com as opções em ordem de apresentação, as duas perguntas abertas e os textos de participação extraídos de `P.inst` e `TXT_PADRAO` da V8.1.12. A coleta copia estes dados para o ciclo na abertura.
+
+## Apuração da etapa 3
+
+Aplique as migrações e as cargas das etapas 1 e 2. Em seguida carregue o perfil fictício de revisão técnica com atribuição à empresa Alfa.
+
+```sh
+docker compose exec -T postgres sh /usr/local/bin/rumo-migrate
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage3_demo.sql
+```
+
+A apuração usa a abrangência e o instrumento congelados no ciclo. A [migração 0006](migrations/0006_cycle_assessments.sql) acrescenta o resultado agregado, as ações obrigatórias e as revisões técnicas. Os controles de liberação usam a tabela de liberações já existente.

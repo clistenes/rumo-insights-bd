@@ -1,6 +1,6 @@
 # Modelo de dados do Rumo Insights
 
-Referência da estrutura criada pela [migração inicial](../migrations/0001_initial_schema.sql) e pelo [executor de migrações](../migrate.sh). São 17 tabelas de aplicação e uma tabela de histórico de migrações. Cada descrição indica as chaves estrangeiras, de que lado o vínculo é opcional e por que o banco guarda esse vínculo.
+Referência da estrutura criada pela [migração inicial](../migrations/0001_initial_schema.sql) e pelo [executor de migrações](../migrate.sh). A versão inicial criou 17 tabelas de aplicação e uma tabela de histórico de migrações. A etapa 2 acrescenta a atribuição de RH por ciclo. Cada descrição indica as chaves estrangeiras, de que lado o vínculo é opcional e por que o banco guarda esse vínculo.
 
 | Schema | Conteúdo |
 | --- | --- |
@@ -90,6 +90,12 @@ Unidade de acompanhamento da avaliação. Guarda organização, versão do instr
 - `organization_id` referencia obrigatoriamente `organizations.id`. `instrument_version_id` referencia obrigatoriamente `instrument_versions.id`. Com esses vínculos é possível identificar quem realizou a avaliação e qual versão orienta a coleta.
 - Um ciclo pode ter vários setores participantes, eventos, liberações, convites e submissões. Esses registros usam `(organization_id, cycle_id)` para manter todo o histórico e a coleta na organização correta.
 
+Na demonstração da etapa 2, `test_for_cycle_id` relaciona o teste ao ciclo oficial da mesma empresa. A abertura do oficial encerra o teste ativo na mesma transação. A abrangência, os nomes dos setores, seus elegíveis, o instrumento, a mensagem final e as perguntas adicionais ficam em `scope_snapshot` na abertura. O prazo vencido é calculado na consulta. O estado operacional e os eventos distinguem vencimento, suspensão e encerramento. [Migração de testes](../migrations/0002_cycle_tests.sql) · [Índice de agendamentos](../migrations/0003_scheduled_cycles.sql)
+
+### `rumo.cycle_monitors`
+
+Uma conta de RH com papel vigente na cliente pode receber consulta à adesão de um ciclo oficial. A API verifica empresa, papel, atribuição, revogação e estado da conta em cada consulta. Uma nova concessão após revogação cria outro registro com autoria e data. [Migração de acompanhamento](../migrations/0004_cycle_monitors.sql)
+
 ### `rumo.cycle_sectors`
 
 Tabela que associa ciclos e setores. Guarda também o número de pessoas elegíveis daquele setor para o ciclo, quando informado.
@@ -103,6 +109,8 @@ Histórico de eventos operacionais de um ciclo. Guarda tipo de evento, momento e
 
 - `(organization_id, cycle_id)` referencia obrigatoriamente `cycles(organization_id, id)`. O vínculo reúne o histórico sem precisar guardar todos os eventos na linha de estado atual do ciclo.
 - `actor_id` referencia opcionalmente `accounts.id`. Isso permite atribuir um evento a uma conta quando houver uma ação humana e registrar também eventos automáticos.
+
+Na etapa 2, os eventos de prorrogação guardam o prazo anterior e o novo, e a abertura agendada registra a data prevista. A administradora consulta o histórico do ciclo na interface. [Detalhes dos eventos](../migrations/0005_cycle_event_details.sql)
 
 ### `rumo.cycle_releases`
 
@@ -144,3 +152,9 @@ Trilha de ações administrativas. Guarda o tipo da ação, o recurso afetado, d
 Histórico técnico das migrações aplicadas. Guarda número da versão, nome do arquivo, hash SHA-256 e data de aplicação. O executor consulta essa tabela para aplicar apenas as versões pendentes e detectar alterações ou ausência de arquivos já aplicados.
 
 - A tabela é independente das tabelas de aplicação. Ela acompanha a versão da estrutura do banco como um todo, inclusive quando uma migração cria ou altera vários módulos.
+
+## Apuração de ciclos encerrados
+
+- `rumo.cycle_assessments` guarda a versão do método e a projeção agregada permitida pelas regras de recorte e origem. A chave do ciclo identifica a mesma avaliação para resultados, matriz e inventário.
+- `rumo.report_actions` mantém uma ação por ciclo, tipo e setor autorizado. A abrangência Empresa toda usa setor nulo e participa da mesma regra de unicidade. O prazo parte do encerramento. A referência à avaliação garante que uma falha no fechamento reverta também as ações. Responsável, medida e arquivo de evidência acompanham a conclusão. No desenvolvimento, o arquivo fica no PostgreSQL e o download passa pela autorização da API.
+- `rumo.risk_reviews` preserva as revisões sucessivas de cada perigo e abrangência, com autoria, data, justificativa, fonte e referência de evidência. Uma nova revisão invalida a liberação vigente da matriz. A cliente consulta a avaliação vigente após nova liberação técnica. [Migração](../migrations/0006_cycle_assessments.sql)
