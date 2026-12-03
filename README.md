@@ -116,3 +116,14 @@ A migração 0008 registra notas técnicas de entrevistas, observações, grupos
 ### Dados fictícios da etapa 4
 
 Após aplicar as migrações, use `docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage4_demo.sql` em desenvolvimento. Carlos e Joana recebem acesso à Jornada da Alfa. A administração escolhe o modo de edição e pode designar responsáveis por atividade. A carga repetida preserva revogações.
+
+## Documentos e gestão contínua
+
+Após aplicar as migrações e as quatro primeiras cargas, carregue os perfis usados nos aceites de relatórios, eficácia, curadoria e governança metodológica. Na raiz de `bd/`, execute em ordem.
+
+```sh
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage5_demo.sql
+docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage6_demo.sql
+```
+
+A primeira carga registra a credencial fictícia da responsável por assinatura. A segunda cria as atribuições de eficácia e revisão e os perfis próprios de curadoria e administração metodológica. Os arquivos podem ser reaplicados depois de atualizar o checkout. [Aceites no plano](../api/docs/plano-execucao.md#gestão-contínua-em-desenvolvimento)
