@@ -66,6 +66,8 @@ docker compose exec -T -e POSTGRES_DB=rumo_conferencia postgres sh /usr/local/bi
 
 Compare as contagens de ciclos, submissões e eventos na origem e no destino considerando o instante da cópia. Com o checkout correspondente à origem, o executor reconhece as migrações pelos hashes. Em 02/12/2026 essa restauração foi conferida com dados fictícios em uma instância PostgreSQL 19 isolada. [Evidência no plano](../api/docs/plano-execucao.md#ponto-de-retomada-de-02122026--etapa-2)
 
+Após os aceites de documentos e convites, rode `python3 -B tests/restauracao_documental.py` para conferir os originais e o histórico. O teste mantém uma fotografia consistente da origem, restaura a cópia em outro container sem rede e compara os hashes do conteúdo, as versões, as permissões e os eventos. A instância de conferência é temporária.
+
 ## Produção
 
 De acordo com a preparação do ambiente, usar o banco já iniciado com `compose.prod.yml` e com `RUMO_POSTGRES_PASSWORD_FILE` apontando para o arquivo protegido da senha administrativa. Fazer backup e validar a restauração conforme a rotina de operação. A partir da raiz de `bd/`, aplicar a migração antes de liberar a versão dependente da API.

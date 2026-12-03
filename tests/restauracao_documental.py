@@ -1,0 +1,95 @@
+"""Confere a cópia lógica do ambiente fictício em outro PostgreSQL isolado."""
+import hashlib
+import subprocess
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ["docker", "compose", "-f", str(ROOT / "compose.yml"), "exec", "-T", "postgres"]
+PSQL = ["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-U", "rumo_dev", "-d", "rumo"]
+CHECKS = {
+    "originais": """SELECT concat_ws('|',cycle_id,document_id,format,name,media_type,
+        octet_length(content),sha256,encode(sha256(content),'hex')) FROM rumo.document_originals ORDER BY cycle_id,document_id,format""",
+    "documentos": "SELECT to_jsonb(d) FROM rumo.cycle_documents d ORDER BY cycle_id,id",
+    "enquadramentos": "SELECT to_jsonb(p) FROM rumo.document_pathways p ORDER BY cycle_id,revision",
+    "origens": "SELECT to_jsonb(s) FROM rumo.document_sources s ORDER BY cycle_id,document_id,source_id",
+    "dependências": "SELECT to_jsonb(d) FROM rumo.document_release_dependencies d ORDER BY cycle_id,document_id,release_id",
+    "liberações": "SELECT to_jsonb(r) FROM rumo.cycle_releases r ORDER BY id",
+    "seleções": "SELECT to_jsonb(s) FROM rumo.document_selections s ORDER BY cycle_id,revision",
+    "permissões da seleção": "SELECT to_jsonb(i) FROM rumo.document_selection_items i ORDER BY cycle_id,revision,document_id",
+    "convites": "SELECT to_jsonb(i) FROM rumo.document_invitations i ORDER BY id",
+    "histórico do ciclo": "SELECT to_jsonb(e) FROM rumo.cycle_events e ORDER BY id",
+    "auditoria": "SELECT to_jsonb(a) FROM rumo.audit_events a ORDER BY id",
+    "migrações": "SELECT to_jsonb(m) FROM rumo_meta.schema_migrations m ORDER BY version",
+}
+
+
+@contextmanager
+def snapshot():
+    with subprocess.Popen(SOURCE + PSQL, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as session:
+        try:
+            session.stdin.write("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n")
+            session.stdin.flush()
+            key = session.stdout.readline().strip()
+            if not key or any(ch not in "0123456789ABCDEFabcdef-" for ch in key):
+                raise ValueError("O PostgreSQL não forneceu o identificador da cópia.")
+            yield key
+        finally:
+            session.stdin.close()
+            session.wait(timeout=15)
+
+
+def verify_data(command, key=None):
+    results = {}
+    for name, query in CHECKS.items():
+        sql = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; "
+        if key:
+            sql += f"SET TRANSACTION SNAPSHOT '{key}'; "
+        sql += "SET LOCAL TIME ZONE 'UTC'; " + query + "; COMMIT"
+        with subprocess.Popen(command + PSQL + ["-c", sql], stdout=subprocess.PIPE) as proc:
+            digest = hashlib.sha256()
+            count = 0
+            for line in proc.stdout:
+                digest.update(line)
+                count += 1
+            if proc.wait():
+                raise RuntimeError("Falha ao conferir " + name)
+        results[name] = count, digest.hexdigest()
+    return results
+
+
+def main():
+    with tempfile.TemporaryFile() as backup, snapshot() as key:
+        expected = verify_data(SOURCE, key)
+        if not all(count for count, _ in expected.values()):
+            raise ValueError("Execute os aceites documentais e de convite para incluir todos os registros da conferência.")
+        subprocess.run(SOURCE + ["pg_dump", "-Fc", "--no-owner", "--no-acl", "--snapshot="+key,
+                                "-U", "rumo_dev", "rumo"], stdout=backup, check=True)
+        # The temporary destination has no published port, external network or persistent data volume.
+        container = subprocess.check_output(["docker", "run", "--rm", "--detach", "--network", "none",
+            "--tmpfs", "/var/lib/postgresql", "-e", "POSTGRES_USER=rumo_dev", "-e", "POSTGRES_DB=rumo",
+            "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "postgres:19.0-trixie"], text=True).strip()
+        try:
+            restored = ["docker", "exec", "-i", container]
+            for _ in range(90):
+                if subprocess.run(restored + ["pg_isready", "-q", "-h", "127.0.0.1", "-U", "rumo_dev"]).returncode == 0:
+                    break
+                time.sleep(.5)
+            else:
+                raise RuntimeError("A instância de conferência não iniciou.")
+            backup.seek(0)
+            subprocess.run(restored + ["pg_restore", "--single-transaction", "--exit-on-error", "--no-owner",
+                                      "--no-acl", "-U", "rumo_dev", "-d", "rumo"], stdin=backup, check=True)
+            actual = verify_data(restored)
+            for name, value in expected.items():
+                if actual[name] != value:
+                    raise ValueError("A restauração divergiu em " + name)
+                print(f"{name}: {value[0]} registros conferidos")
+        finally:
+            subprocess.run(["docker", "stop", container], stdout=subprocess.DEVNULL, check=True)
+
+
+if __name__ == "__main__":
+    main()
