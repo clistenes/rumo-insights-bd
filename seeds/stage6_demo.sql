@@ -40,3 +40,19 @@ VALUES ('70000000-0000-4000-8000-000000000001','Básico'),
        ('70000000-0000-4000-8000-000000000003','Completo')
 ON CONFLICT DO NOTHING;
 COMMIT;
+
+BEGIN;
+DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+INSERT INTO rumo.help_articles(id,created_by)
+VALUES ('71000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
+       ('71000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000001')
+ON CONFLICT DO NOTHING;
+INSERT INTO rumo.help_revisions(article_id,revision,state,category,module_code,stage,audience,content,author_id)
+VALUES ('71000000-0000-4000-8000-000000000001',1,'published','operational','v7journey',1,'all',
+    '{"title":"Preparar uma avaliação","description":"Confira os responsáveis, a população elegível e os critérios de coleta na etapa Preparar e planejar.","transcript":"Na Jornada, abra Preparar e planejar. Registre as atividades de trabalho e as providências do levantamento preliminar. Confira a abrangência do ciclo e distribua as responsabilidades antes de abrir a coleta.","language":"pt-BR","version":"V8.1.12"}',
+    '30000000-0000-4000-8000-000000000001'),
+    ('71000000-0000-4000-8000-000000000002',1,'published','operational','resultados',NULL,'all',
+    '{"title":"Consultar a matriz","description":"Abra os resultados liberados do ciclo e confira a legenda da matriz.","transcript":"Consulte o nível do perigo no inventário do mesmo ciclo e recorte. A revisão técnica registra a justificativa e as evidências de cada alteração.","language":"pt-BR","version":"V8.1.12"}',
+    '30000000-0000-4000-8000-000000000001')
+ON CONFLICT DO NOTHING;
+COMMIT;
