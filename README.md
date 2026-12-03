@@ -110,3 +110,7 @@ A apuração usa a abrangência e o instrumento congelados no ciclo. A [migraç�
 A migração 0007 preserva cada revisão da síntese qualitativa por ciclo, recorte e tema. A revisão registra as fontes consideradas, a autoria e a liberação. As respostas abertas originais permanecem no schema da coleta.
 
 A migração 0008 registra notas técnicas de entrevistas, observações, grupos de discussão e documentos. Os códigos de participantes são pseudônimos de campo usados na contagem distinta do ciclo. O modelo não vincula esses códigos às submissões anônimas do questionário.
+
+### Dados fictícios da etapa 4
+
+Após aplicar as migrações, use `docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage4_demo.sql` em desenvolvimento. Carlos e Joana recebem acesso à Jornada da Alfa. A administração escolhe o modo de edição e pode designar responsáveis por atividade. A carga repetida preserva revogações.
