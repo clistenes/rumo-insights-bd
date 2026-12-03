@@ -53,4 +53,12 @@ INSERT INTO rumo.portfolio_assignments (id, partner_id, client_id) VALUES
         '10000000-0000-4000-8000-000000000002')
 ON CONFLICT DO NOTHING;
 
+DO $$ BEGIN
+    IF to_regclass('rumo.portfolio_seats') IS NOT NULL THEN
+        INSERT INTO rumo.portfolio_seats(assignment_id,account_id,revision,access_mode,reason)
+        SELECT id,'30000000-0000-4000-8000-000000000004',1,'directory','Acesso cadastral de demonstração.'
+        FROM rumo.portfolio_assignments WHERE id='50000000-0000-4000-8000-000000000001' AND revoked_at IS NULL
+        ON CONFLICT DO NOTHING;
+    END IF;
+END $$;
 COMMIT;
