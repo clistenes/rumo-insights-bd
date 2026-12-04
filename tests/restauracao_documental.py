@@ -26,6 +26,14 @@ DOCUMENT_CHECKS = {
 }
 
 INSTALLATION_CHECKS = {
+    "resumos do programa": """SELECT jsonb_build_array(organization_id,cycle_id,id,generated_by,generated_at,projection,
+        octet_length(pdf),encode(sha256(pdf),'hex')) FROM rumo.program_summaries ORDER BY cycle_id,id""",
+    "pacotes do método": """SELECT jsonb_build_array(digest,octet_length(archive),encode(sha256(archive),'hex'))
+        FROM rumo.native_method_packages ORDER BY digest""",
+    "edições e evidências do método": """SELECT jsonb_build_array(id,issuer,package_digest,author_id,rights,manual_name,
+        octet_length(manual),encode(sha256(manual),'hex'),submitted_at,reviewer_id,reviewed_at,review_note,evidence_name,
+        octet_length(evidence),encode(sha256(evidence),'hex'),published_by,published_at,published_version)
+        FROM rumo.native_method_editions ORDER BY id""",
     "menus por instalação": "SELECT to_jsonb(m) FROM rumo.individual_menu_revisions m ORDER BY issuer,revision",
     "edições da Jornada": "SELECT to_jsonb(e) FROM rumo.journey_editions e ORDER BY revision",
     "publicações por instalação": "SELECT to_jsonb(c) FROM rumo.journey_edition_channels c ORDER BY issuer,revision",
