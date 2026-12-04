@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ["docker", "compose", "-f", str(ROOT / "compose.yml"), "exec", "-T", "postgres"]
 PSQL = ["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-U", "rumo_dev", "-d", "rumo"]
-CHECKS = {
+DOCUMENT_CHECKS = {
     "originais": """SELECT concat_ws('|',cycle_id,document_id,format,name,media_type,
         octet_length(content),sha256,encode(sha256(content),'hex')) FROM rumo.document_originals ORDER BY cycle_id,document_id,format""",
     "documentos": "SELECT to_jsonb(d) FROM rumo.cycle_documents d ORDER BY cycle_id,id",
@@ -23,6 +23,22 @@ CHECKS = {
     "histórico do ciclo": "SELECT to_jsonb(e) FROM rumo.cycle_events e ORDER BY id",
     "auditoria": "SELECT to_jsonb(a) FROM rumo.audit_events a ORDER BY id",
     "migrações": "SELECT to_jsonb(m) FROM rumo_meta.schema_migrations m ORDER BY version",
+}
+
+INSTALLATION_CHECKS = {
+    "menus por instalação": "SELECT to_jsonb(m) FROM rumo.individual_menu_revisions m ORDER BY issuer,revision",
+    "edições da Jornada": "SELECT to_jsonb(e) FROM rumo.journey_editions e ORDER BY revision",
+    "publicações por instalação": "SELECT to_jsonb(c) FROM rumo.journey_edition_channels c ORDER BY issuer,revision",
+    "pareceres de adoção": "SELECT to_jsonb(r) FROM rumo.journey_edition_reviews r ORDER BY cycle_id,from_revision,to_revision",
+    "artigos de ajuda": "SELECT to_jsonb(a) FROM rumo.help_articles a ORDER BY id",
+    "revisões de ajuda": "SELECT to_jsonb(r) FROM rumo.help_revisions r ORDER BY article_id,revision",
+    "contribuições da biblioteca": "SELECT to_jsonb(c) FROM rumo.library_contributions c ORDER BY id",
+    "revisões da biblioteca": "SELECT to_jsonb(r) FROM rumo.library_contribution_revisions r ORDER BY contribution_id,revision",
+    "pedidos de e-mail da Jornada": "SELECT to_jsonb(q) FROM rumo.journey_mail_requests q ORDER BY cycle_id,id",
+    "entregas da Jornada": "SELECT to_jsonb(d) FROM rumo.journey_mail_deliveries d ORDER BY cycle_id,request_id,person_id",
+    "preferências de avisos": "SELECT to_jsonb(p) FROM rumo.notice_preferences p ORDER BY organization_id,category,revision",
+    "avisos": "SELECT to_jsonb(e) FROM rumo.notice_events e ORDER BY id",
+    "entregas de avisos": "SELECT to_jsonb(d) FROM rumo.notice_deliveries d ORDER BY event_id,person_id,channel",
 }
 
 
@@ -43,7 +59,7 @@ def snapshot():
 
 def verify_data(command, key=None):
     results = {}
-    for name, query in CHECKS.items():
+    for name, query in (DOCUMENT_CHECKS | INSTALLATION_CHECKS).items():
         sql = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; "
         if key:
             sql += f"SET TRANSACTION SNAPSHOT '{key}'; "
@@ -63,7 +79,7 @@ def verify_data(command, key=None):
 def main():
     with tempfile.TemporaryFile() as backup, snapshot() as key:
         expected = verify_data(SOURCE, key)
-        if not all(count for count, _ in expected.values()):
+        if not all(expected[name][0] for name in DOCUMENT_CHECKS):
             raise ValueError("Execute os aceites documentais e de convite para incluir todos os registros da conferência.")
         subprocess.run(SOURCE + ["pg_dump", "-Fc", "--no-owner", "--no-acl", "--snapshot="+key,
                                 "-U", "rumo_dev", "rumo"], stdout=backup, check=True)

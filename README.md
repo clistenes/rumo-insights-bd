@@ -68,6 +68,8 @@ Compare as contagens de ciclos, submissões e eventos na origem e no destino con
 
 Após os aceites de documentos e convites, rode `python3 -B tests/restauracao_documental.py` para conferir os originais e o histórico. O teste mantém uma fotografia consistente da origem, restaura a cópia em outro container sem rede e compara os hashes do conteúdo, as versões, as permissões e os eventos. A instância de conferência é temporária.
 
+A conferência também compara os menus e publicações por instalação, os pareceres de adoção, a biblioteca, os tutoriais e as filas de entrega. Esses grupos podem estar vazios em uma instalação nova. A saída informa somente a quantidade de registros de cada grupo.
+
 ## Produção
 
 De acordo com a preparação do ambiente, usar o banco já iniciado com `compose.prod.yml` e com `RUMO_POSTGRES_PASSWORD_FILE` apontando para o arquivo protegido da senha administrativa. Fazer backup e validar a restauração conforme a rotina de operação. A partir da raiz de `bd/`, aplicar a migração antes de liberar a versão dependente da API.
