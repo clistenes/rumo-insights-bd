@@ -26,6 +26,10 @@ DOCUMENT_CHECKS = {
 }
 
 INSTALLATION_CHECKS = {
+    "arquivos da Jornada": """SELECT jsonb_build_array(cycle_id,id,name,author_id,uploaded_at,
+        octet_length(content),encode(sha256(content),'hex')) FROM rumo.journey_evidence ORDER BY cycle_id,id""",
+    "vínculos de arquivos da Jornada": """SELECT to_jsonb(l) FROM rumo.journey_evidence_links l
+        ORDER BY cycle_id,activity,evidence_id""",
     "resumos do programa": """SELECT jsonb_build_array(organization_id,cycle_id,id,generated_by,generated_at,projection,
         octet_length(pdf),encode(sha256(pdf),'hex')) FROM rumo.program_summaries ORDER BY cycle_id,id""",
     "pacotes do método": """SELECT jsonb_build_array(digest,octet_length(archive),encode(sha256(archive),'hex'))
