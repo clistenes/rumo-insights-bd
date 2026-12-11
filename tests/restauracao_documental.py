@@ -26,6 +26,15 @@ DOCUMENT_CHECKS = {
 }
 
 INSTALLATION_CHECKS = {
+    "ciclos de coleta": """SELECT encode(sha256(convert_to(to_jsonb(c)::text,'UTF8')),'hex')
+        FROM rumo.cycles c ORDER BY id""",
+    "setores dos ciclos": "SELECT to_jsonb(s) FROM rumo.cycle_sectors s ORDER BY cycle_id,sector_id",
+    "convites de coleta": """SELECT encode(sha256(convert_to(to_jsonb(i)::text,'UTF8')),'hex')
+        FROM rumo_survey.invites i ORDER BY id""",
+    "participações na coleta": """SELECT encode(sha256(convert_to(to_jsonb(s)::text,'UTF8')),'hex')
+        FROM rumo_survey.submissions s ORDER BY id""",
+    "acessos do RH à coleta": "SELECT to_jsonb(m) FROM rumo.cycle_monitors m ORDER BY id",
+    "débitos de capacidade": "SELECT to_jsonb(e) FROM rumo.capacity_entries e ORDER BY cycle_id",
     "arquivos da Jornada": """SELECT jsonb_build_array(cycle_id,id,name,author_id,uploaded_at,
         octet_length(content),encode(sha256(content),'hex')) FROM rumo.journey_evidence ORDER BY cycle_id,id""",
     "vínculos de arquivos da Jornada": """SELECT to_jsonb(l) FROM rumo.journey_evidence_links l
