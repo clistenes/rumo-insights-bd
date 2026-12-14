@@ -26,6 +26,14 @@ DOCUMENT_CHECKS = {
 }
 
 INSTALLATION_CHECKS = {
+    "pedidos de portabilidade": "SELECT to_jsonb(p) FROM rumo.portability_requests p ORDER BY id",
+    "ciclos dos pedidos de portabilidade": """SELECT to_jsonb(c) FROM rumo.portability_request_cycles c
+        ORDER BY request_id,cycle_id""",
+    "prévias de recuperação": "SELECT to_jsonb(p) FROM rumo.portability_previews p ORDER BY id",
+    "históricos recuperados": """SELECT encode(sha256(convert_to(to_jsonb(c)::text,'UTF8')),'hex')
+        FROM rumo.restored_cycles c ORDER BY id""",
+    "originais recuperados": """SELECT jsonb_build_array(organization_id,restored_cycle_id,id,entry,name,sha256,
+        octet_length(content),encode(sha256(content),'hex')) FROM rumo.restored_originals ORDER BY id""",
     "ciclos de coleta": """SELECT encode(sha256(convert_to(to_jsonb(c)::text,'UTF8')),'hex')
         FROM rumo.cycles c ORDER BY id""",
     "setores dos ciclos": "SELECT to_jsonb(s) FROM rumo.cycle_sectors s ORDER BY cycle_id,sector_id",
