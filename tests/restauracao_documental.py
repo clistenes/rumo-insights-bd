@@ -26,6 +26,8 @@ DOCUMENT_CHECKS = {
 }
 
 INSTALLATION_CHECKS = {
+    "sessões dos visitantes de documentos": """SELECT encode(sha256(convert_to(to_jsonb(s)::text,'UTF8')),'hex')
+        FROM rumo.document_guest_sessions s ORDER BY token_hash""",
     "pedidos de portabilidade": "SELECT to_jsonb(p) FROM rumo.portability_requests p ORDER BY id",
     "ciclos dos pedidos de portabilidade": """SELECT to_jsonb(c) FROM rumo.portability_request_cycles c
         ORDER BY request_id,cycle_id""",
