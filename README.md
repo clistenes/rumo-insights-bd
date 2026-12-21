@@ -70,6 +70,8 @@ Após os aceites de documentos e convites, rode `python3 -B tests/restauracao_do
 
 A conferência também compara as sessões dos visitantes de documentos, os menus e publicações por instalação, os pareceres de adoção, a biblioteca, os tutoriais e as filas de entrega. Para as sessões, o PostgreSQL calcula um hash por registro, incluindo o vínculo com o convite e o prazo de acesso. Para cada resumo do programa, compara a prévia e o hash do PDF. Para as edições metodológicas, compara o pacote, o manual, a evidência da revisão e os dados de publicação. Esses grupos podem estar vazios em uma instalação nova. A saída informa somente a quantidade de registros de cada grupo.
 
+Para conferir as condições de acesso aos documentos, o teste compara as organizações, as permissões das contas, os vínculos de carteira, os contratos de capacidade, suas revisões e o histórico de alterações de acesso contratual. Execute os aceites de capacidade e encerramento no ambiente fictício para incluir contratos com mudança de situação. A conferência usa as datas e os registros salvos, inclusive revogações e prorrogações.
+
 ## Produção
 
 De acordo com a preparação do ambiente, usar o banco já iniciado com `compose.prod.yml` e com `RUMO_POSTGRES_PASSWORD_FILE` apontando para o arquivo protegido da senha administrativa. Fazer backup e validar a restauração conforme a rotina de operação. A partir da raiz de `bd/`, aplicar a migração antes de liberar a versão dependente da API.

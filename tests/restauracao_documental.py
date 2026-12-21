@@ -26,6 +26,16 @@ DOCUMENT_CHECKS = {
 }
 
 INSTALLATION_CHECKS = {
+    "organizações": """SELECT encode(sha256(convert_to(to_jsonb(o)::text,'UTF8')),'hex')
+        FROM rumo.organizations o ORDER BY id""",
+    "permissões das contas": """SELECT encode(sha256(convert_to(to_jsonb(g)::text,'UTF8')),'hex')
+        FROM rumo.access_grants g ORDER BY id""",
+    "vínculos de carteira": "SELECT to_jsonb(a) FROM rumo.portfolio_assignments a ORDER BY id",
+    "contratos de capacidade": "SELECT to_jsonb(c) FROM rumo.capacity_contracts c ORDER BY id",
+    "revisões dos contratos": """SELECT encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex')
+        FROM rumo.capacity_terms t ORDER BY contract_id,revision""",
+    "alterações de acesso contratual": """SELECT encode(sha256(convert_to(to_jsonb(a)::text,'UTF8')),'hex')
+        FROM rumo.contract_access_changes a ORDER BY organization_id,revision""",
     "sessões dos visitantes de documentos": """SELECT encode(sha256(convert_to(to_jsonb(s)::text,'UTF8')),'hex')
         FROM rumo.document_guest_sessions s ORDER BY token_hash""",
     "pedidos de portabilidade": "SELECT to_jsonb(p) FROM rumo.portability_requests p ORDER BY id",
