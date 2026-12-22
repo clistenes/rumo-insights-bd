@@ -38,6 +38,22 @@ INSTALLATION_CHECKS = {
         FROM rumo.contract_access_changes a ORDER BY organization_id,revision""",
     "sessões dos visitantes de documentos": """SELECT encode(sha256(convert_to(to_jsonb(s)::text,'UTF8')),'hex')
         FROM rumo.document_guest_sessions s ORDER BY token_hash""",
+    "apurações dos ciclos": """SELECT encode(sha256(convert_to(to_jsonb(a)::text,'UTF8')),'hex')
+        FROM rumo.cycle_assessments a ORDER BY cycle_id""",
+    "revisões de risco": """SELECT encode(sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex')
+        FROM rumo.risk_reviews r ORDER BY id""",
+    "registros do inventário": """SELECT encode(sha256(convert_to(to_jsonb(i)::text,'UTF8')),'hex')
+        FROM rumo.inventory_entries i ORDER BY id""",
+    "encaminhamentos obrigatórios": """SELECT encode(sha256(convert_to((to_jsonb(a)-'evidence')::text,'UTF8')),'hex'),
+        octet_length(evidence),encode(sha256(evidence),'hex') FROM rumo.report_actions a ORDER BY id""",
+    "credenciais de assinatura de relatórios": """SELECT encode(sha256(convert_to(to_jsonb(c)::text,'UTF8')),'hex')
+        FROM rumo.report_credentials c ORDER BY id""",
+    "revisões dos relatórios": """SELECT encode(sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex')
+        FROM rumo.report_revisions r ORDER BY cycle_id,kind,revision""",
+    "publicações de relatórios": """SELECT to_jsonb(p) FROM rumo.report_publications p
+        ORDER BY cycle_id,document_id,revision""",
+    "marcas dos relatórios": """SELECT jsonb_build_array(organization_id,id,revision,actor_id,recorded_at,
+        octet_length(png),encode(sha256(png),'hex')) FROM rumo.report_logos ORDER BY id""",
     "pedidos de portabilidade": "SELECT to_jsonb(p) FROM rumo.portability_requests p ORDER BY id",
     "ciclos dos pedidos de portabilidade": """SELECT to_jsonb(c) FROM rumo.portability_request_cycles c
         ORDER BY request_id,cycle_id""",
