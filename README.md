@@ -74,6 +74,12 @@ Para conferir as condições de acesso aos documentos, o teste compara as organi
 
 A conferência dos relatórios inclui as apurações, revisões de risco, registros do inventário, encaminhamentos obrigatórios e arquivos de evidência. O teste compara também as credenciais de assinatura, marcas, revisões editoriais e o histórico de publicação e retirada de cada versão. Para preencher esses grupos na instalação fictícia, execute os testes de apuração, inventário, documentos, relatórios e marcas do repositório da API antes da restauração. O PostgreSQL calcula os hashes dos textos de revisão e das evidências. A saída mostra apenas contagens.
 
+### Conferência de uma instalação que recebeu históricos
+
+Se a empresa recuperou um pacote e ainda não gerou documentos nem convites locais, rode `python3 -B tests/restauracao_documental.py --historicos-recuperados`. Inclua pelo menos um original no pacote. Esse modo exige migrações, organizações, prévias, ciclos recuperados e originais recuperados. Os dois modos comparam os mesmos grupos de dados da origem e da cópia.
+
+Em ambas as instâncias, o teste confere o identificador de origem de cada ciclo e a quantidade de ciclos inseridos por prévia. Também confronta o caminho no ZIP, o nome, o tamanho e o SHA-256 de cada original com o histórico salvo. A conferência falha se faltar ou sobrar um arquivo, mesmo quando a cópia reproduz a inconsistência da origem.
+
 ## Produção
 
 De acordo com a preparação do ambiente, usar o banco já iniciado com `compose.prod.yml` e com `RUMO_POSTGRES_PASSWORD_FILE` apontando para o arquivo protegido da senha administrativa. Fazer backup e validar a restauração conforme a rotina de operação. A partir da raiz de `bd/`, aplicar a migração antes de liberar a versão dependente da API.

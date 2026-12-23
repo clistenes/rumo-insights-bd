@@ -1,4 +1,5 @@
 """Confere a cópia lógica do ambiente fictício em outro PostgreSQL isolado."""
+import argparse
 import hashlib
 import subprocess
 import tempfile
@@ -114,13 +115,43 @@ def snapshot():
             session.wait(timeout=15)
 
 
+HISTORY_REQUIRED = ("migrações", "organizações", "prévias de recuperação",
+                    "históricos recuperados", "originais recuperados")
+
+# A faithful copy can still reproduce a broken association in the source.
+HISTORY_ERRORS = """
+    WITH declared AS (
+        SELECT c.organization_id, c.id, f->>'entry', f->>'name', (f->>'size')::bigint, f->>'sha256'
+        FROM rumo.restored_cycles c CROSS JOIN LATERAL jsonb_array_elements(c.snapshot->'files') f
+    ), stored AS (
+        SELECT organization_id, restored_cycle_id, entry, name, octet_length(content), sha256
+        FROM rumo.restored_originals
+    )
+    SELECT 'identificador do ciclo' FROM rumo.restored_cycles
+        WHERE snapshot->>'id' IS DISTINCT FROM source_cycle_id::text
+           OR jsonb_typeof(snapshot->'files') IS DISTINCT FROM 'array'
+    UNION ALL
+    SELECT 'quantidade de ciclos da prévia' FROM rumo.portability_previews p
+        LEFT JOIN rumo.restored_cycles c ON c.preview_id=p.id AND c.organization_id=p.organization_id
+        GROUP BY p.id HAVING count(c.id) <> coalesce(p.inserted,0)
+    UNION ALL
+    SELECT 'originais do histórico' WHERE EXISTS (
+        (TABLE declared EXCEPT ALL TABLE stored) UNION ALL (TABLE stored EXCEPT ALL TABLE declared)
+    )
+    LIMIT 1"""
+
+
 def verify_data(command, key=None):
     results = {}
+    begin = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; "
+    if key:
+        begin += f"SET TRANSACTION SNAPSHOT '{key}'; "
+    begin += "SET LOCAL TIME ZONE 'UTC'; "
+    error = subprocess.check_output(command + PSQL + ["-c", begin + HISTORY_ERRORS + "; COMMIT"], text=True)
+    if error.strip():
+        raise ValueError("Histórico recuperado inconsistente em " + error.strip())
     for name, query in (DOCUMENT_CHECKS | INSTALLATION_CHECKS).items():
-        sql = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; "
-        if key:
-            sql += f"SET TRANSACTION SNAPSHOT '{key}'; "
-        sql += "SET LOCAL TIME ZONE 'UTC'; " + query + "; COMMIT"
+        sql = begin + query + "; COMMIT"
         with subprocess.Popen(command + PSQL + ["-c", sql], stdout=subprocess.PIPE) as proc:
             digest = hashlib.sha256()
             count = 0
@@ -134,9 +165,16 @@ def verify_data(command, key=None):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--historicos-recuperados", action="store_true",
+                        help="exigir históricos e originais recuperados em vez dos dados dos aceites documentais")
+    args = parser.parse_args()
     with tempfile.TemporaryFile() as backup, snapshot() as key:
         expected = verify_data(SOURCE, key)
-        if not all(expected[name][0] for name in DOCUMENT_CHECKS):
+        if args.historicos_recuperados:
+            if not all(expected[name][0] for name in HISTORY_REQUIRED):
+                raise ValueError("Recupere um pacote com pelo menos um original antes da conferência.")
+        elif not all(expected[name][0] for name in DOCUMENT_CHECKS):
             raise ValueError("Execute os aceites documentais e de convite para incluir todos os registros da conferência.")
         subprocess.run(SOURCE + ["pg_dump", "-Fc", "--no-owner", "--no-acl", "--snapshot="+key,
                                 "-U", "rumo_dev", "rumo"], stdout=backup, check=True)
