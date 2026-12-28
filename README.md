@@ -78,6 +78,8 @@ A conferência dos relatórios inclui as apurações, revisões de risco, regist
 
 Se a empresa recuperou um pacote e ainda não gerou documentos nem convites locais, rode `python3 -B tests/restauracao_documental.py --historicos-recuperados`. Inclua pelo menos um original no pacote. Esse modo exige migrações, organizações, prévias, ciclos recuperados e originais recuperados. Os dois modos comparam os mesmos grupos de dados da origem e da cópia.
 
+Para conferir um PostgreSQL fictício iniciado fora do Compose de desenvolvimento, acrescente `--container-origem NOME_OU_ID`. Em um ensaio entre duas instalações, indique o contêiner que recebeu o ZIP para comparar os registros recuperados. A ferramenta lê a base `rumo` como `rumo_dev` nesse contêiner e restaura a cópia em um terceiro PostgreSQL temporário.
+
 Em ambas as instâncias, o teste confere o identificador de origem de cada ciclo e a quantidade de ciclos inseridos por prévia. Também confronta o caminho no ZIP, o nome, o tamanho e o SHA-256 de cada original com o histórico salvo. A conferência falha se faltar ou sobrar um arquivo, mesmo quando a cópia reproduz a inconsistência da origem.
 
 ## Produção

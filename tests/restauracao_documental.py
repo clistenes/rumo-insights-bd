@@ -101,8 +101,8 @@ INSTALLATION_CHECKS = {
 
 
 @contextmanager
-def snapshot():
-    with subprocess.Popen(SOURCE + PSQL, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as session:
+def snapshot(source=None):
+    with subprocess.Popen((source or SOURCE) + PSQL, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as session:
         try:
             session.stdin.write("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n")
             session.stdin.flush()
@@ -168,15 +168,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--historicos-recuperados", action="store_true",
                         help="exigir históricos e originais recuperados em vez dos dados dos aceites documentais")
+    parser.add_argument("--container-origem", help="nome ou ID do PostgreSQL fictício a conferir")
     args = parser.parse_args()
-    with tempfile.TemporaryFile() as backup, snapshot() as key:
-        expected = verify_data(SOURCE, key)
+    source = ["docker", "exec", "-i", "--", args.container_origem] if args.container_origem else SOURCE
+    with tempfile.TemporaryFile() as backup, snapshot(source) as key:
+        expected = verify_data(source, key)
         if args.historicos_recuperados:
             if not all(expected[name][0] for name in HISTORY_REQUIRED):
                 raise ValueError("Recupere um pacote com pelo menos um original antes da conferência.")
         elif not all(expected[name][0] for name in DOCUMENT_CHECKS):
             raise ValueError("Execute os aceites documentais e de convite para incluir todos os registros da conferência.")
-        subprocess.run(SOURCE + ["pg_dump", "-Fc", "--no-owner", "--no-acl", "--snapshot="+key,
+        subprocess.run(source + ["pg_dump", "-Fc", "--no-owner", "--no-acl", "--snapshot="+key,
                                 "-U", "rumo_dev", "rumo"], stdout=backup, check=True)
         # The temporary destination has no published port, external network or persistent data volume.
         container = subprocess.check_output(["docker", "run", "--rm", "--detach", "--network", "none",
