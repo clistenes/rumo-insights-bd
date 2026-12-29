@@ -28,6 +28,9 @@ secrets:
 
 volumes:
   postgres-data:
+    # Keep the original Compose volume name when adopting an existing installation.
+    external: true
+    name: ${RUMO_POSTGRES_VOLUME:-rumo-bd-prod_postgres-data}
 
 networks:
   backend:

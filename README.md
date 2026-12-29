@@ -2,6 +2,8 @@
 
 PostgreSQL 19.0 em Docker, com volume persistente e migrações SQL numeradas. O Compose cria o banco `rumo` ao inicializar um volume novo. A migração cria a estrutura de dados nesse banco.
 
+[Desenvolvimento](#iniciar-o-banco-de-desenvolvimento) · [Produção no Lightsail](#produção)
+
 ## Iniciar o banco de desenvolvimento
 
 Execute os comandos na raiz de `bd/`, com Docker e Compose ativos. Crie a rede compartilhada uma vez por computador. Se ela já existir, pule este comando.
@@ -84,13 +86,87 @@ Em ambas as instâncias, o teste confere o identificador de origem de cada ciclo
 
 ## Produção
 
-De acordo com a preparação do ambiente, usar o banco já iniciado com `compose.prod.yml` e com `RUMO_POSTGRES_PASSWORD_FILE` apontando para o arquivo protegido da senha administrativa. Fazer backup e validar a restauração conforme a rotina de operação. A partir da raiz de `bd/`, aplicar a migração antes de liberar a versão dependente da API.
+Na instância Linux do Lightsail, instale Bash, Docker Engine com Compose v2 ou superior (com `up --wait --wait-timeout`), `flock` e OpenSSL. Use o mesmo daemon Docker para BD e API. Os exemplos consideram Docker convencional, arquivos protegidos em `/etc/rumo` e um terminal administrativo dentro de `bd/`. A ordem da instalação é **BD → API → frontend no Amplify**.
 
-```sh
-docker compose -f compose.prod.yml exec -T postgres sh /usr/local/bin/rumo-migrate
+### Primeira instalação
+
+Crie a senha administrativa uma vez. O bloco recusa a sobrescrita de um arquivo existente. Guarde uma cópia protegida fora da instância.
+
+```bash
+install -d -m 0700 /etc/rumo
+export RUMO_POSTGRES_PASSWORD_FILE=/etc/rumo/postgres-password
+(umask 077; set -C; openssl rand -hex 32 > "$RUMO_POSTGRES_PASSWORD_FILE")
+./deploy-production.sh --init
 ```
 
-A migração roda com o usuário administrativo do banco dentro do container. A API usa outro usuário, com os privilégios exigidos pelo módulo que está em operação.
+O script cria a rede Docker interna `rumo-insights-prod` e o volume externo `rumo-bd-prod_postgres-data`. A imagem inicializa `rumo` com o administrador `rumo_admin` apenas em volume vazio. Depois de confirmar a saúde do PostgreSQL, o script executa `rumo-migrate`. As cargas fictícias de `seeds/` ficam restritas ao desenvolvimento. A porta 5432 fica dentro da rede Docker.
+
+O nome do volume é o mesmo que o projeto Compose `rumo-bd-prod` usava antes do script. Se a instalação já existe, confira o volume real com o comando abaixo e use a senha original. Para um nome personalizado, exporte `RUMO_POSTGRES_VOLUME` com esse nome antes do deploy. Para uma rede personalizada, defina o mesmo `RUMO_PROD_NETWORK` interno no BD e na API.
+
+```bash
+docker volume ls
+docker inspect rumo-bd-prod-postgres-1 --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}'
+```
+
+O [volume externo](https://docs.docker.com/reference/compose-file/volumes/#external) é montado em `/var/lib/postgresql`, conforme a [imagem oficial do PostgreSQL](https://hub.docker.com/_/postgres). O script valida o cluster no diretório da versão em uso antes da subida. Uma mudança de versão principal exige migração planejada.
+
+### Usuário de serviço da API
+
+Em banco novo, execute uma vez na mesma sessão. O bloco cria o login separado e gera a DSN para o usuário 65532 da imagem da API. Com uma conta já provisionada, preserve a DSN e revise as concessões existentes.
+
+```bash
+export RUMO_API_DATABASE_URL_FILE=/etc/rumo/api-database-url
+(
+  set -euo pipefail
+  umask 077
+  set -C
+  test ! -e "$RUMO_API_DATABASE_URL_FILE"
+  db=(docker compose -p rumo-bd-prod -f compose.prod.yml exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_admin -d rumo)
+  "${db[@]}" -c 'CREATE ROLE rumo_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+  senha=$(openssl rand -hex 32)
+  printf 'postgresql://rumo_api:%s@postgres:5432/rumo?sslmode=disable\n' "$senha" > "$RUMO_API_DATABASE_URL_FILE"
+  chown 65532:65532 "$RUMO_API_DATABASE_URL_FILE"
+  chmod 0400 "$RUMO_API_DATABASE_URL_FILE"
+  printf '%s\n%s\n' "$senha" "$senha" | "${db[@]}" -c '\password rumo_api'
+  "${db[@]}" < permissions-api.sql
+)
+```
+
+A DSN usa o nome de serviço `postgres` e a rede interna do mesmo host, sem TLS entre esses dois containers. Para outro ambiente com TLS no PostgreSQL, configure o certificado e a política de verificação na DSN. O arquivo [permissions-api.sql](permissions-api.sql) concede operações de dados nos schemas da aplicação. Ele não concede administração nem acesso ao histórico de migrações. Revise as [permissões](https://www.postgresql.org/docs/current/sql-grant.html) ao habilitar novos módulos.
+
+### Atualizações, cópia e reconstrução
+
+Em cada nova sessão exporte novamente os caminhos e eventuais nomes personalizados. Os scripts leem variáveis exportadas. Para uma atualização em uma instância já ativa, faça uma cópia antes de aplicar migrações.
+
+```bash
+export RUMO_POSTGRES_PASSWORD_FILE=/etc/rumo/postgres-password
+db=(docker compose -p rumo-bd-prod -f compose.prod.yml)
+install -d -m 0700 /var/backups/rumo
+backup="/var/backups/rumo/rumo-$(date -u +%Y%m%dT%H%M%SZ).dump"
+(umask 077; set -C; "${db[@]}" exec -T postgres pg_dump -U rumo_admin -Fc rumo > "$backup")
+"${db[@]}" exec -T postgres pg_restore --list < "$backup" > /dev/null
+```
+
+Avance somente com a cópia concluída. Guarde-a fora do Lightsail e teste periodicamente a restauração em uma instância separada. A listagem do arquivo verifica o catálogo. Uma restauração de fato também exige os papéis e os segredos originais.
+
+```bash
+./deploy-production.sh
+docker compose -p rumo-bd-prod -f compose.prod.yml exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_admin -d rumo < permissions-api.sql
+```
+
+O segundo comando atualiza os privilégios de `rumo_api` sobre os novos objetos. Em instalações com papel próprio, aplique a política equivalente. Para forçar a troca do container, use `./deploy-production.sh --recreate` no lugar da chamada normal e reserve uma janela de indisponibilidade. O nome `deploy_production.sh` também funciona como atalho.
+
+As chamadas seguintes reutilizam o mesmo volume e verificam os hashes das migrações. Sem `--init`, a ausência do volume ou do cluster interrompe a execução. Se isso ocorrer, confira o host, o nome do volume e o backup antes de prosseguir. Não use `--init` para recuperar dados perdidos. Trocar o conteúdo do arquivo de senha não altera a senha de um cluster existente.
+
+Para conferir a persistência, execute antes e depois da reconstrução e compare os resultados.
+
+```bash
+docker compose -p rumo-bd-prod -f compose.prod.yml exec -T postgres psql -X -U rumo_admin -d rumo \
+  -c 'SELECT system_identifier FROM pg_control_system()' \
+  -c 'SELECT count(*), max(version) FROM rumo_meta.schema_migrations'
+```
+
+Prossiga com o [deploy da API](../api/README.md#produção-no-lightsail).
 
 ## Dados fictícios da etapa 1
 
