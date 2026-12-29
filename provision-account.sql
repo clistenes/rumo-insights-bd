@@ -13,7 +13,7 @@ DECLARE
     grant_id uuid;
     audit jsonb;
 BEGIN
-    IF operation NOT IN ('first-admin', 'check-first-admin', 'ensure-first-admin', 'company', 'company-user')
+    IF operation NOT IN ('first-admin', 'check-first-admin', 'ensure-first-admin', 'company', 'company-user', 'partner')
        OR (operation='company-user') <> (existing IS NOT NULL)
        OR length(full_name) NOT BETWEEN 1 AND 150 OR length(company) NOT BETWEEN 1 AND 200 THEN
         RAISE EXCEPTION 'Confira a operação, o nome da pessoa (até 150 caracteres) e da empresa (até 200).';
@@ -58,7 +58,7 @@ BEGIN
         ) THEN
             RAISE EXCEPTION 'É necessário um administrador Rumo ativo neste emissor.';
         END IF;
-        papel := 'client_admin';
+        papel := CASE WHEN operation='partner' THEN 'partner_admin' ELSE 'client_admin' END;
     END IF;
 
     audit := jsonb_build_object('source','create-first-admin.sh','operator',session_user,'issuer',provider,
@@ -66,13 +66,14 @@ BEGIN
     IF existing IS NULL THEN
         IF EXISTS (SELECT FROM rumo.organizations o WHERE rumo.directory_search_key(o.name)=rumo.directory_search_key(company)
                    AND rumo.organization_in_issuer(o.id,provider)) THEN
-            RAISE EXCEPTION 'Nome de organização já cadastrado. Confira o UUID e use --company-user.';
+            RAISE EXCEPTION 'Nome de organização já cadastrado. Confira o UUID e use --grant-role.';
         END IF;
         IF operation='check-first-admin' THEN
             RETURN;
         END IF;
         INSERT INTO rumo.organizations(kind,name)
-          VALUES (CASE WHEN papel='rumo_admin' THEN 'rumo' ELSE 'client' END,company) RETURNING id INTO empresa;
+          VALUES (CASE papel WHEN 'rumo_admin' THEN 'rumo' WHEN 'partner_admin' THEN 'partner' ELSE 'client' END,company)
+          RETURNING id INTO empresa;
         INSERT INTO rumo.audit_events(organization_id,action,resource_type,resource_id,details)
           VALUES (empresa,'organization.created','organization',empresa,audit);
     ELSE

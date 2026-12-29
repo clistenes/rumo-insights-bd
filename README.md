@@ -2,7 +2,7 @@
 
 PostgreSQL 19.0 em Docker, com volume persistente e migrações SQL numeradas. O Compose cria o banco `rumo` ao inicializar um volume novo. A migração cria a estrutura de dados nesse banco.
 
-[Desenvolvimento](#iniciar-o-banco-de-desenvolvimento) · [Primeiro acesso e empresas](#primeiro-acesso-e-empresas) · [Produção no Lightsail](#produção)
+[Desenvolvimento](#iniciar-o-banco-de-desenvolvimento) · [Primeiro acesso e empresas](#primeiro-acesso-e-empresas) · [Perfis e credenciais](#perfis-e-credenciais) · [Produção no Lightsail](#produção)
 
 ## Iniciar o banco de desenvolvimento
 
@@ -59,17 +59,64 @@ export RUMO_OIDC_ISSUER=https://identidade.exemplo.com
 | `--first-admin` | Informe seu nome, e-mail e `sub`. Cria a organização Rumo Insights e a primeira conta `rumo_admin` uma única vez por emissor. |
 | `--company` | Informe o nome da empresa, nome da pessoa, e-mail e `sub`. Cria uma cliente direta e uma conta `client_admin` restrita a essa empresa. |
 | `--company-user` | Informe o UUID da cliente existente, nome, e-mail e `sub` da nova pessoa. Adiciona outra conta `client_admin` à empresa confirmada, sem duplicar o cadastro da empresa. |
+| `--partner` | Informe o nome da nova parceira e os dados da pessoa gestora. Cria a parceira e a conta `partner_admin`. Para uma parceira já cadastrada pela interface, use `--grant-role` com o UUID dela. |
 
 Confira a operação, o ambiente, o emissor, a empresa e a identidade. Digite `CRIAR` para gravar. Guarde o UUID da empresa exibido no resultado. Para uma conta adicional, execute `./create-first-admin.sh --dev --company-user` ou `./create-first-admin.sh --production --company-user`. Para funções de menor privilégio, use **Convidar pessoas para a empresa** na interface da cliente.
 
 ### Exemplo para Rosalina
 
-Depois de criar seu primeiro administrador, execute `--company` no ambiente escolhido. Informe o nome da empresa que Rosalina administrará, o nome dela, seu e-mail individual e o `sub` da conta dela. Rosalina acessa o site, escolhe **Entrar com minha conta** e conclui o MFA. Em **Acessos ativos**, confira o nome da empresa e **Administração da cliente**. O painel inicial pode mostrar **Nenhum ciclo oficial disponível**. Contratos, limites comerciais, estrutura, instrumentos e ciclos são definidos posteriormente, de acordo com a operação da empresa.
+Depois de criar seu primeiro administrador, execute `--company` no ambiente escolhido. Informe o nome da empresa que Rosalina administrará, o nome dela, seu e-mail individual e o `sub` da conta dela. Rosalina acessa o site, escolhe **Entrar com minha conta** e conclui o MFA. Em **Acessos ativos**, confira o nome da empresa e **Administração da cliente**. O painel inicial pode mostrar **Nenhum ciclo oficial disponível**. Antes do primeiro ciclo, conclua a [publicação do instrumento](#publicar-o-instrumento-e-preparar-o-primeiro-ciclo).
+
+## Perfis e credenciais
+
+Use um terminal administrativo no host do banco, com as variáveis do [ambiente escolhido](#executar-o-assistente). As operações desta seção são interativas nos dois ambientes. O operador deve confirmar no provedor a identidade de cada pessoa e conferir a autorização para a organização e o perfil. Conserve o identificador de quem autorizou a operação na justificativa. O assistente registra o usuário do PostgreSQL e o motivo na trilha.
+
+Para adicionar uma função, use um dos comandos abaixo e escolha **um** código da tabela. Para a Rumo, o assistente localiza a organização pelo emissor. Para cliente ou parceira informe o UUID que o cadastro retornou. Em seguida, informe nome, e-mail, `sub` e justificativa. Confira os dados antes de digitar `CONCEDER`.
+
+```bash
+./create-first-admin.sh --dev --grant-role
+./create-first-admin.sh --production --grant-role
+```
+
+| Organização | Código | Alcance |
+| --- | --- | --- |
+| Rumo | `rumo_admin` | Administração adicional da plataforma |
+| Rumo | `method_admin`, `method_reviewer` | Autoria e publicação do método, ou revisão independente, em contas distintas |
+| Rumo | `library_curator` | Curadoria da biblioteca |
+| Rumo | `commercial`, `finance` | Operação comercial ou financeira |
+| Parceira | `partner_admin`, `partner_consultant` | Gestão da carteira ou consultoria por atribuição. A conta da pessoa consultora deve pertencer à parceira. A gestão define o acesso a cada cliente na interface. |
+| Cliente | `client_admin`, `client_monitor` | Administração ou acompanhamento. Vincule quem acompanha a um ciclo autorizado. |
+| Cliente | `cycle_reviewer`, `effect_reviewer` | Revisão técnica da avaliação ou revisão de eficácia |
+| Cliente | `journey_member`, `plan_member` | Equipes da Jornada ou do Plano. A edição depende das configurações e das atribuições do projeto. |
+| Cliente | `support_directory`, `method_directory` | Consulta cadastral de suporte ou metodologia para a cliente indicada |
+
+Para uma pessoa já cadastrada, repita o nome, o e-mail e o `sub` originais. O script reutiliza a conta daquele emissor e preserva os outros vínculos. Se existir apenas um contato ativo sem conta, nome e e-mail coincidentes permitem associá-lo. Um perfil já ativo, uma identidade incompatível ou uma conta desativada impedem a concessão. A operação não altera dados no provedor.
+
+### Publicar o instrumento e preparar o primeiro ciclo
+
+1. Conceda `method_admin` à pessoa autorizada a submeter a edição. Pode ser a conta de administração da Rumo se essa pessoa também tiver tal atribuição. Execute `--grant-role` novamente e conceda `method_reviewer` a outra pessoa, com identidade própria. Repita a preparação em cada emissor de DEV ou produção.
+2. A pessoa autora entra na aplicação, abre **Revisão do COPSOQ II-Br da plataforma**, confere o pacote, informa os direitos de uso e anexa o manual técnico. Em seguida, escolhe **Submeter edição para revisão**.
+3. A pessoa revisora entra com a própria conta, confere o pacote, o manual e os gabaritos. Somente se aprovar a edição, registra o parecer favorável com a evidência da revisão.
+4. A pessoa autora volta à edição revisada e escolhe **Publicar esta versão do COPSOQ II-Br**. O assistente e o build preservam esse processo de aprovação humana.
+5. A administração Rumo configura plano, contrato, vigência e capacidade para a cliente direta. A administração da cliente registra estrutura e população, abre **Preparar novo ciclo** e seleciona a edição publicada. Para revisão de resultados e relatórios, conceda `cycle_reviewer` à pessoa autorizada com o UUID da **cliente**. A assinatura requer também a credencial abaixo.
+
+### Conferir acessos, habilitar assinatura e revogar
+
+Use `--dev` para os exemplos abaixo ou substitua por `--production` no Lightsail. Cada comando é uma operação independente. Alterar perfis ou credenciais encerra as sessões da pessoa na aplicação. Após a alteração, entre novamente com MFA para conferir o novo acesso.
+
+| Operação | Procedimento |
+| --- | --- |
+| `./create-first-admin.sh --dev --list-access` | Informe e-mail e `sub` para consultar as concessões vigentes, UUIDs das organizações e credenciais de assinatura vinculadas. |
+| `./create-first-admin.sh --dev --grant-credential` | Após verificar a habilitação profissional, informe UUID da cliente, e-mail, `sub`, registro como deve aparecer no relatório, último dia autorizado em `AAAA-MM-DD` e justificativa. Confirme com `CONCEDER`. Exige `cycle_reviewer` ativo na cliente. A autorização inicia na gravação e termina à meia-noite de Fortaleza após o dia escolhido. |
+| `./create-first-admin.sh --dev --revoke-credential` | Informe UUID da cliente, e-mail, `sub`, UUID da credencial e justificativa. Confirme com `REVOGAR`. Preserva o papel de revisão e o histórico dos relatórios assinados. Para substituir uma credencial vigente, revogue a anterior primeiro. |
+| `./create-first-admin.sh --dev --revoke-role` | Informe o código, a organização quando solicitada, e-mail, `sub` e justificativa. Confirme com `REVOGAR`. Preserva outros perfis e impede retirar o último administrador ativo da Rumo. |
+
+A retirada de um perfil também cancela convites pendentes para esse mesmo perfil e endereço na organização. A retirada de `cycle_reviewer` revoga as credenciais de assinatura da conta naquela cliente. A retirada de `partner_consultant` encerra as atribuições da conta na carteira dessa parceira. Antes de reconceder acesso à Jornada, ao Plano ou ao acompanhamento, confira os vínculos anteriores de atividade, execução e ciclo, que permanecem registrados.
 
 ### Verificações e manutenção
 
-- A criação de clientes requer uma administração Rumo ativa no mesmo emissor. O assistente recusa reutilização de identidade, e-mail ou nome de empresa nesse emissor e impede cadastro em empresa de outro emissor, arquivada ou com acesso restrito.
-- Cada operação registra organização, pessoa, conta, permissão e eventos de auditoria em uma transação. Falhas revertem o cadastro inteiro. Uma segunda execução não promove nem reativa usuários. Para recuperar a primeira conta, use a recuperação de acesso no provedor, preservando o `sub`.
+- A criação de clientes e a concessão de perfis requerem uma administração Rumo ativa no mesmo emissor. Os comandos de cadastro inicial exigem identidade e e-mail novos. Use `--grant-role` para ampliar explicitamente os acessos de uma conta existente.
+- Cada alteração é transacional e auditada. As concessões são bloqueadas para organização de outro emissor, arquivada ou cliente com contrato restrito. Para recuperar a primeira conta, use a recuperação de acesso no provedor, preservando o `sub`.
 - Se o login falhar, confira a origem HTTPS da API, o retorno `/auth/callback`, o `iss`, o `sub` e a confirmação de MFA do provedor. A API reconhece `mfa` em `amr` ou uma classe confiável em `RUMO_OIDC_MFA_ACR`.
 - A migração 0067 revoga as permissões e os convites pendentes das identidades `rumo-local-demo`, invalida sessões e remove os identificadores e dados pessoais fictícios. Mantém os IDs arquivados referenciados pela auditoria e por documentos. As contas OIDC ficam intactas.
 - Para validar os fluxos em PostgreSQL temporário, execute `python3 -B tests/first_admin.py`. As cargas históricas em `tests/fixtures/` são exclusivas de testes isolados.

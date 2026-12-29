@@ -8,6 +8,12 @@ Uso: ./create-first-admin.sh [--dev | --production] [operação]
   --first-admin    primeiro administrador da Rumo para o emissor
   --company        nova empresa e sua primeira conta administradora
   --company-user   conta administradora adicional em uma empresa pelo UUID
+  --partner        nova parceira e sua primeira conta de gestão
+  --grant-role     conceder um perfil a uma conta nova ou existente
+  --revoke-role    retirar um perfil da conta na organização indicada
+  --grant-credential   habilitar assinatura após verificar registro profissional
+  --revoke-credential  revogar credencial de assinatura pelo UUID
+  --list-access    consultar perfis e credenciais da identidade no emissor
 
 Automação da API em produção: --check-first-admin confere o cadastro e
 --ensure-first-admin cria a conta ou reconhece o mesmo administrador ativo.
@@ -35,7 +41,8 @@ for arg in "$@"; do
     --dev|--production)
       [[ -z $target ]] || fail 'Escolha um único ambiente.'
       target=${arg#--} ;;
-    --first-admin|--company|--company-user|--check-first-admin|--ensure-first-admin)
+    --first-admin|--company|--company-user|--partner|--check-first-admin|--ensure-first-admin|\
+    --grant-role|--revoke-role|--grant-credential|--revoke-credential|--list-access)
       [[ -z $operation ]] || fail 'Escolha uma única operação.'
       operation=${arg#--} ;;
     -h|--help) usage; exit 0 ;;
@@ -56,10 +63,19 @@ if [[ -z $target ]]; then
   esac
 fi
 if [[ -z $operation ]]; then
-  case "$(ask '[1] Primeiro admin Rumo  [2] Nova empresa com admin  [3] Admin em empresa existente:')" in
+  printf '%s\n' '[1] Primeiro admin Rumo  [2] Nova empresa com admin  [3] Admin em empresa existente' \
+    '[4] Nova parceira  [5] Conceder perfil  [6] Revogar perfil' \
+    '[7] Habilitar assinatura  [8] Revogar credencial  [9] Consultar acessos' >&2
+  case "$(ask 'Operação:')" in
     1) operation=first-admin ;;
     2) operation=company ;;
     3) operation=company-user ;;
+    4) operation=partner ;;
+    5) operation=grant-role ;;
+    6) operation=revoke-role ;;
+    7) operation=grant-credential ;;
+    8) operation=revoke-credential ;;
+    9) operation=list-access ;;
     *) fail 'Operação inválida.' ;;
   esac
 fi
@@ -82,18 +98,56 @@ db=("${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U "$dbuser" -d 
 printf 'Ambiente %s | Emissor %s | Operação %s\n' "$target" "$issuer" "$operation"
 company=
 company_id=
+role=
+kind=client
+credential=
+label=
+valid_through=
+ask_uuid() {
+  local id
+  id=$(ask "$1")
+  [[ $id =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] || fail 'UUID inválido.'
+  printf '%s' "$id"
+}
+case "$operation" in
+  grant-role|revoke-role)
+    cat >&2 <<'ROLES'
+Rumo     rumo_admin, method_admin, method_reviewer, library_curator, commercial, finance
+Parceira partner_admin, partner_consultant
+Cliente  client_admin, client_monitor, cycle_reviewer, effect_reviewer, journey_member,
+         plan_member, support_directory, method_directory
+ROLES
+    role=$(ask 'Código de um perfil:')
+    case "$role" in
+      rumo_admin|method_admin|method_reviewer|library_curator|commercial|finance) kind=rumo ;;
+      partner_admin|partner_consultant) kind=partner ;;
+      client_admin|client_monitor|cycle_reviewer|effect_reviewer|journey_member|plan_member|support_directory|method_directory) kind=client ;;
+      *) fail 'Perfil desconhecido.' ;;
+    esac ;;
+  grant-credential|revoke-credential) role=cycle_reviewer ;;
+esac
 case "$operation" in
   first-admin|check-first-admin|ensure-first-admin) company='Rumo Insights' ;;
   company) company=$(ask 'Nome da nova empresa:') ;;
-  company-user)
-    company_id=$(ask 'UUID da empresa existente:')
-    [[ $company_id =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] || fail 'UUID inválido.'
-    company=$("${db[@]}" -qAt -v issuer="$issuer" -v org="$company_id" <<'SQL'
-SELECT name FROM rumo.organizations WHERE id=:'org' AND kind='client'
+  partner) company=$(ask 'Nome da nova parceira:') ;;
+  company-user|grant-role|revoke-role|grant-credential|revoke-credential)
+    if [[ $kind = rumo ]]; then
+      company_id=$("${db[@]}" -qAt -v issuer="$issuer" <<'SQL'
+SELECT id FROM rumo.organizations WHERE kind='rumo' AND archived_at IS NULL
+  AND rumo.organization_in_issuer(id, :'issuer');
+SQL
+)
+      [[ -n $company_id && $company_id != *$'\n'* ]] || fail 'Confira o primeiro administrador deste emissor.'
+    else
+      company_id=$(ask_uuid 'UUID da empresa ou parceira existente:')
+    fi
+    company=$("${db[@]}" -qAt -v issuer="$issuer" -v org="$company_id" -v kind="$kind" <<'SQL'
+SELECT name FROM rumo.organizations WHERE id=:'org' AND kind=:'kind'
   AND archived_at IS NULL AND rumo.organization_in_issuer(id, :'issuer');
 SQL
 )
-    [[ -n $company ]] || fail 'Empresa indisponível para este emissor.' ;;
+    [[ -n $company && $company != *[[:cntrl:]]* ]] || fail 'Organização indisponível para este perfil ou emissor.'
+    printf 'Organização %s (%s)\n' "$company" "$company_id" ;;
 esac
 if [[ $auto = true ]]; then
   name=${RUMO_FIRST_ADMIN_NAME:?Informe o nome da primeira pessoa administradora}
@@ -104,12 +158,55 @@ if [[ $auto = true ]]; then
       fail 'Dados de cadastro com caracteres de controle ou espaços nas extremidades.'
   done
 else
-  name=$(ask 'Nome completo da pessoa:')
+  name=
+  case "$operation" in
+    list-access|revoke-role|grant-credential|revoke-credential) ;;
+    *) name=$(ask 'Nome completo da pessoa:') ;;
+  esac
   email=$(ask 'E-mail individual:')
   subject=$(ask 'Identificador sub do usuário neste cliente OIDC (não cole o token):')
 fi
 [[ $email =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ && ${#email} -le 254 ]] || fail 'E-mail inválido.'
 [[ ${#subject} -le 255 && $subject != *[[:space:]]* ]] || fail 'Confira o identificador sub.'
+if [[ $operation = list-access ]]; then
+  "${db[@]}" -q -v issuer="$issuer" -v subject="$subject" -v email="$email" <<'SQL'
+SELECT a.id AS conta,p.name AS pessoa,o.id AS organizacao,o.name AS nome,g.role_code AS perfil,
+       g.expires_at AS fim_do_perfil,c.id AS credencial,c.label AS registro,c.expires_at AS fim_da_credencial
+FROM rumo.accounts a JOIN rumo.people p ON p.id=a.person_id
+JOIN rumo.access_grants g ON g.account_id=a.id JOIN rumo.organizations o ON o.id=g.organization_id
+LEFT JOIN rumo.report_credentials c ON c.organization_id=o.id AND c.account_id=a.id
+  AND g.role_code='cycle_reviewer' AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
+WHERE a.identity_issuer=:'issuer' AND a.identity_subject=:'subject' AND lower(btrim(p.email))=lower(:'email')
+  AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
+ORDER BY o.name,g.role_code;
+SQL
+  exit 0
+fi
+if [[ -n $role ]]; then
+  case "$operation" in
+    grant-credential)
+      label=$(ask 'Registro profissional conferido, como deve aparecer no relatório:')
+      valid_through=$(ask 'Último dia da autorização de assinatura (AAAA-MM-DD, Fortaleza):')
+      [[ $valid_through =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || fail 'Use AAAA-MM-DD.'
+      printf 'Registro %s válido até %s inclusive. Confirme somente após verificar a habilitação.\n' "$label" "$valid_through" ;;
+    revoke-credential)
+      credential=$(ask_uuid 'UUID da credencial, disponível em --list-access:')
+      printf 'Credencial %s\n' "$credential" ;;
+    revoke-role)
+      [[ $role != cycle_reviewer ]] || printf 'Serão revogadas também as credenciais de assinatura desta conta nesta empresa.\n'
+      [[ $role != partner_consultant ]] || printf 'Serão encerradas também as atribuições do consultor nesta parceira.\n' ;;
+  esac
+  reason=$(ask 'Justificativa da operação ou referência da autorização:')
+  confirmation=CONCEDER
+  if [[ $operation = revoke-* ]]; then confirmation=REVOGAR; fi
+  printf '%s | %s | %s | %s | %s <%s> | sub %s\n' "$target" "$operation" "$company" "$role" "$name" "$email" "$subject"
+  [[ $(ask "Digite $confirmation para confirmar:") = "$confirmation" ]] || fail 'Operação cancelada.'
+  "${db[@]}" -q -v operation="$operation" -v issuer="$issuer" -v subject="$subject" \
+    -v company="$company" -v org="$company_id" -v name="$name" -v email="$email" -v role="$role" \
+    -v reason="$reason" -v label="$label" -v valid_through="$valid_through" -v credential="$credential" < manage-access.sql
+  printf 'Operação registrada. A pessoa deve entrar novamente para atualizar os acessos.\n'
+  exit 0
+fi
 if [[ $auto = false ]]; then
   printf 'Conceder administração de %s a %s <%s> em %s.\n' "$company" "$name" "$email" "$target"
   [[ $(ask 'Digite CRIAR para confirmar:') = CRIAR ]] || fail 'Cadastro cancelado.'
