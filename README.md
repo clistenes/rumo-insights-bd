@@ -2,7 +2,7 @@
 
 PostgreSQL 19.0 em Docker, com volume persistente e migrações SQL numeradas. O Compose cria o banco `rumo` ao inicializar um volume novo. A migração cria a estrutura de dados nesse banco.
 
-[Desenvolvimento](#iniciar-o-banco-de-desenvolvimento) · [Produção no Lightsail](#produção)
+[Desenvolvimento](#iniciar-o-banco-de-desenvolvimento) · [Primeiro acesso e empresas](#primeiro-acesso-e-empresas) · [Produção no Lightsail](#produção)
 
 ## Iniciar o banco de desenvolvimento
 
@@ -18,6 +18,55 @@ O Compose usa a imagem oficial `postgres:19.0-trixie`. O comando `up` baixa a im
 docker compose up -d --wait postgres
 docker compose exec -T postgres sh /usr/local/bin/rumo-migrate
 ```
+
+## Primeiro acesso e empresas
+
+O [create-first-admin.sh](create-first-admin.sh) cadastra os acessos individuais em DEV e produção. Execute em Bash na pasta `bd/`, em um terminal administrativo no host do PostgreSQL. O script usa o container em execução, com as migrações aplicadas até pelo menos a 0067. O deploy pode ser repetido sem recriar as contas.
+
+### Preparar as identidades
+
+1. Configure o [login OIDC da API](../api/docs/acesso-individual.md) e use um cliente próprio de cada ambiente. Cadastre no provedor uma identidade para você e outra para a administradora da empresa. Habilite MFA para as duas.
+2. No provedor, confirme o [emissor e o identificador individual](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability). Exporte o `RUMO_OIDC_ISSUER` da API exatamente como o campo `iss`. Anote o `sub` de cada pessoa para o cliente dessa instalação. É esse identificador que determina quem recebe o acesso. Confira a titularidade antes de confirmar. O e-mail serve para o cadastro.
+3. Mantenha senhas, tokens e segredos no provedor e nos arquivos protegidos do servidor. O assistente não cria contas no provedor, não pede senha e não envia e-mail. Os nomes de usuário do PostgreSQL são exclusivos do banco.
+
+### Executar o assistente
+
+Sem parâmetros, `./create-first-admin.sh` mostra os menus de ambiente e operação. Os atalhos abaixo levam às mesmas perguntas. Use a URL real do emissor no lugar do exemplo.
+
+```bash
+# Desenvolvimento
+export RUMO_OIDC_ISSUER=https://identidade-dev.exemplo.com
+./create-first-admin.sh --dev --first-admin
+./create-first-admin.sh --dev --company
+```
+
+```bash
+# Produção, no Lightsail, com os caminhos do deploy
+export RUMO_POSTGRES_PASSWORD_FILE=/etc/rumo/postgres-password
+export RUMO_OIDC_ISSUER=https://identidade.exemplo.com
+./create-first-admin.sh --production --first-admin
+./create-first-admin.sh --production --company
+```
+
+| Opção | Dados e resultado |
+| --- | --- |
+| `--first-admin` | Informe seu nome, e-mail e `sub`. Cria a organização Rumo Insights e a primeira conta `rumo_admin` uma única vez por emissor. |
+| `--company` | Informe o nome da empresa, nome da pessoa, e-mail e `sub`. Cria uma cliente direta e uma conta `client_admin` restrita a essa empresa. |
+| `--company-user` | Informe o UUID da cliente existente, nome, e-mail e `sub` da nova pessoa. Adiciona outra conta `client_admin` à empresa confirmada, sem duplicar o cadastro da empresa. |
+
+Confira a operação, o ambiente, o emissor, a empresa e a identidade. Digite `CRIAR` para gravar. Guarde o UUID da empresa exibido no resultado. Para uma conta adicional, execute `./create-first-admin.sh --dev --company-user` ou `./create-first-admin.sh --production --company-user`. Para funções de menor privilégio, use **Convidar pessoas para a empresa** na interface da cliente.
+
+### Exemplo para Rosalina
+
+Depois de criar seu primeiro administrador, execute `--company` no ambiente escolhido. Informe o nome da empresa que Rosalina administrará, o nome dela, seu e-mail individual e o `sub` da conta dela. Rosalina acessa o site, escolhe **Entrar com minha conta** e conclui o MFA. Em **Acessos ativos**, confira o nome da empresa e **Administração da cliente**. O painel inicial pode mostrar **Nenhum ciclo oficial disponível**. Contratos, limites comerciais, estrutura, instrumentos e ciclos são definidos posteriormente, de acordo com a operação da empresa.
+
+### Verificações e manutenção
+
+- A criação de clientes requer uma administração Rumo ativa no mesmo emissor. O assistente recusa reutilização de identidade, e-mail ou nome de empresa nesse emissor e impede cadastro em empresa de outro emissor, arquivada ou com acesso restrito.
+- Cada operação registra organização, pessoa, conta, permissão e eventos de auditoria em uma transação. Falhas revertem o cadastro inteiro. Uma segunda execução não promove nem reativa usuários. Para recuperar a primeira conta, use a recuperação de acesso no provedor, preservando o `sub`.
+- Se o login falhar, confira a origem HTTPS da API, o retorno `/auth/callback`, o `iss`, o `sub` e a confirmação de MFA do provedor. A API reconhece `mfa` em `amr` ou uma classe confiável em `RUMO_OIDC_MFA_ACR`.
+- A migração 0067 revoga as permissões e os convites pendentes das identidades `rumo-local-demo`, invalida sessões e remove os identificadores e dados pessoais fictícios. Mantém os IDs arquivados referenciados pela auditoria e por documentos. As contas OIDC ficam intactas.
+- Para validar os fluxos em PostgreSQL temporário, execute `python3 -B tests/first_admin.py`. As cargas históricas em `tests/fixtures/` são exclusivas de testes isolados.
 
 ## Consultar e operar o container
 
@@ -72,7 +121,7 @@ Após os aceites de documentos e convites, rode `python3 -B tests/restauracao_do
 
 A conferência também compara as sessões dos visitantes de documentos, os menus e publicações por instalação, os pareceres de adoção, a biblioteca, os tutoriais e as filas de entrega. Para as sessões, o PostgreSQL calcula um hash por registro, incluindo o vínculo com o convite e o prazo de acesso. Para cada resumo do programa, compara a prévia e o hash do PDF. Para as edições metodológicas, compara o pacote, o manual, a evidência da revisão e os dados de publicação. Esses grupos podem estar vazios em uma instalação nova. A saída informa somente a quantidade de registros de cada grupo.
 
-Para conferir as condições de acesso aos documentos, o teste compara as organizações, as permissões das contas, os vínculos de carteira, os contratos de capacidade, suas revisões e o histórico de alterações de acesso contratual. Execute os aceites de capacidade e encerramento no ambiente fictício para incluir contratos com mudança de situação. A conferência usa as datas e os registros salvos, inclusive revogações e prorrogações.
+Para conferir as condições de acesso aos documentos, o teste compara as organizações, as permissões das contas, os vínculos de carteira, os contratos de capacidade, suas revisões e o histórico de alterações de acesso contratual. Execute os aceites de capacidade e encerramento em um ambiente de testes isolado para incluir contratos com mudança de situação. A conferência usa as datas e os registros salvos, inclusive revogações e prorrogações.
 
 A conferência dos relatórios inclui as apurações, revisões de risco, registros do inventário, encaminhamentos obrigatórios e arquivos de evidência. O teste compara também as credenciais de assinatura, marcas, revisões editoriais e o histórico de publicação e retirada de cada versão. Para preencher esses grupos na instalação fictícia, execute os testes de apuração, inventário, documentos, relatórios e marcas do repositório da API antes da restauração. O PostgreSQL calcula os hashes dos textos de revisão e das evidências. A saída mostra apenas contagens.
 
@@ -99,7 +148,7 @@ export RUMO_POSTGRES_PASSWORD_FILE=/etc/rumo/postgres-password
 ./deploy-production.sh --init
 ```
 
-O script cria a rede Docker interna `rumo-insights-prod` e o volume externo `rumo-bd-prod_postgres-data`. A imagem inicializa `rumo` com o administrador `rumo_admin` apenas em volume vazio. Depois de confirmar a saúde do PostgreSQL, o script executa `rumo-migrate`. As cargas fictícias de `seeds/` ficam restritas ao desenvolvimento. A porta 5432 fica dentro da rede Docker.
+O script cria a rede Docker interna `rumo-insights-prod` e o volume externo `rumo-bd-prod_postgres-data`. A imagem inicializa `rumo` com o administrador `rumo_admin` apenas em volume vazio. Depois de confirmar a saúde do PostgreSQL, o script executa `rumo-migrate`. O deploy não cria usuários da aplicação. Use o [assistente de cadastro](#primeiro-acesso-e-empresas) após definir o emissor OIDC. A porta 5432 fica dentro da rede Docker.
 
 O nome do volume é o mesmo que o projeto Compose `rumo-bd-prod` usava antes do script. Se a instalação já existe, confira o volume real com o comando abaixo e use a senha original. Para um nome personalizado, exporte `RUMO_POSTGRES_VOLUME` com esse nome antes do deploy. Para uma rede personalizada, defina o mesmo `RUMO_PROD_NETWORK` interno no BD e na API.
 
@@ -166,54 +215,12 @@ docker compose -p rumo-bd-prod -f compose.prod.yml exec -T postgres psql -X -U r
   -c 'SELECT count(*), max(version) FROM rumo_meta.schema_migrations'
 ```
 
-Prossiga com o [deploy da API](../api/README.md#produção-no-lightsail).
+Prossiga com o [deploy da API](../api/README.md#produção-no-lightsail) e com o [cadastro do primeiro administrador](#primeiro-acesso-e-empresas).
 
-## Dados fictícios da etapa 1
-
-Na raiz de `bd/`, com a migração inicial aplicada, carregue os cadastros da demonstração:
-
-```sh
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage1_demo.sql
-```
-
-O arquivo cria duas clientes, uma consultoria e as contas fictícias usadas no ambiente local. Uma nova execução preserva as revogações já registradas. Para reativar uma atribuição voluntariamente, crie um novo vínculo pela demonstração.
-
-## Dados fictícios da etapa 2
-
-Com as migrações aplicadas e a carga da etapa 1 presente, carregue o instrumento do pacote V8.1.12, os setores da Alfa e da Beta e a conta de acompanhamento da Alfa.
-
-```sh
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage2_demo.sql
-```
-
-A carga pode ser repetida. A administradora da cliente concede a essa conta acesso a cada ciclo oficial pela interface. A definição de demonstração contém os 40 itens fechados, as sete escalas com as opções em ordem de apresentação, as duas perguntas abertas e os textos de participação extraídos de `P.inst` e `TXT_PADRAO` da V8.1.12. A coleta copia estes dados para o ciclo na abertura.
-
-## Apuração da etapa 3
-
-Aplique as migrações e as cargas das etapas 1 e 2. Em seguida carregue o perfil fictício de revisão técnica com atribuição à empresa Alfa.
-
-```sh
-docker compose exec -T postgres sh /usr/local/bin/rumo-migrate
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage3_demo.sql
-```
+## Apuração e escuta
 
 A apuração usa a abrangência e o instrumento congelados no ciclo. A [migração 0006](migrations/0006_cycle_assessments.sql) acrescenta o resultado agregado, as ações obrigatórias e as revisões técnicas. Os controles de liberação usam a tabela de liberações já existente.
 
 A migração 0007 preserva cada revisão da síntese qualitativa por ciclo, recorte e tema. A revisão registra as fontes consideradas, a autoria e a liberação. As respostas abertas originais permanecem no schema da coleta.
 
 A migração 0008 registra notas técnicas de entrevistas, observações, grupos de discussão e documentos. Os códigos de participantes são pseudônimos de campo usados na contagem distinta do ciclo. O modelo não vincula esses códigos às submissões anônimas do questionário.
-
-### Dados fictícios da etapa 4
-
-Após aplicar as migrações, use `docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage4_demo.sql` em desenvolvimento. Carlos e Joana recebem acesso à Jornada da Alfa. A administração escolhe o modo de edição e pode designar responsáveis por atividade. A carga repetida preserva revogações.
-
-## Documentos e gestão contínua
-
-Após aplicar as migrações e as quatro primeiras cargas, carregue os perfis usados nos aceites de relatórios, eficácia, curadoria e governança metodológica. Na raiz de `bd/`, execute em ordem.
-
-```sh
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage5_demo.sql
-docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U rumo_dev -d rumo < seeds/stage6_demo.sql
-```
-
-A primeira carga registra a credencial fictícia da responsável por assinatura. A segunda cria as atribuições de eficácia e revisão e os perfis próprios de curadoria e administração metodológica. Os arquivos podem ser reaplicados depois de atualizar o checkout. [Aceites no plano](../api/docs/plano-execucao.md#gestão-contínua-em-desenvolvimento)

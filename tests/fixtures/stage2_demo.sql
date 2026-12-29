@@ -1,10 +1,10 @@
 -- Instrumento e textos de participação extraídos de P.inst e TXT_PADRAO da V8.1.12.
--- Aplicar depois de stage1_demo.sql no ambiente de desenvolvimento.
+-- Aplicar depois de stage1_demo.sql no teste isolado.
 BEGIN;
 DO $$
 BEGIN
-    IF current_user <> 'rumo_dev' THEN
-        RAISE EXCEPTION 'Este arquivo se destina ao banco de desenvolvimento.';
+    IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN
+        RAISE EXCEPTION 'Somente no banco descartável de testes.';
     END IF;
 END
 $$;

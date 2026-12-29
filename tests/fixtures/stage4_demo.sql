@@ -1,5 +1,5 @@
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.people(id,organization_id,name,email) VALUES
     ('20000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000002','Carlos · demonstração','carlos@example.invalid'),
     ('20000000-0000-4000-8000-000000000008','10000000-0000-4000-8000-000000000002','Joana · demonstração','joana@example.invalid')
@@ -16,7 +16,7 @@ COMMIT;
 
 -- Explicit Plan grants for the same fictional people, independent of Journey access.
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.access_grants(id,organization_id,account_id,role_code) VALUES
     ('40000000-0000-4000-8000-000000000009','10000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000007','plan_member'),
     ('40000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000008','plan_member')

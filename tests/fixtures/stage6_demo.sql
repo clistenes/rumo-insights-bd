@@ -1,12 +1,12 @@
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.access_grants(id,organization_id,account_id,role_code)
 VALUES ('40000000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000002',
         '30000000-0000-4000-8000-000000000006','effect_reviewer') ON CONFLICT (id) DO NOTHING;
 COMMIT;
 
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.people(id,organization_id,name,email)
 VALUES ('20000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001',
         'Curadoria da biblioteca · demonstração','curadoria@example.invalid') ON CONFLICT(id) DO NOTHING;
@@ -19,7 +19,7 @@ VALUES ('40000000-0000-4000-8000-000000000013','10000000-0000-4000-8000-00000000
 COMMIT;
 
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.people(id,organization_id,name,email)
 VALUES ('20000000-0000-4000-8000-000000000011','10000000-0000-4000-8000-000000000001',
         'Administração metodológica · demonstração','metodo@example.invalid') ON CONFLICT(id) DO NOTHING;
@@ -33,7 +33,7 @@ ON CONFLICT(id) DO NOTHING;
 COMMIT;
 
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.commercial_plans(id,label)
 VALUES ('70000000-0000-4000-8000-000000000001','Básico'),
        ('70000000-0000-4000-8000-000000000002','Gestão'),
@@ -42,7 +42,7 @@ ON CONFLICT DO NOTHING;
 COMMIT;
 
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.help_articles(id,created_by)
 VALUES ('71000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),
        ('71000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000001')
@@ -58,7 +58,7 @@ ON CONFLICT DO NOTHING;
 COMMIT;
 
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.people(id,organization_id,name,email) VALUES
  ('20000000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000004','Gestão da Horizonte','gestao-horizonte@example.invalid'),
  ('20000000-0000-4000-8000-000000000013','10000000-0000-4000-8000-000000000004','Consultor técnico Horizonte','tecnico-horizonte@example.invalid')
@@ -74,7 +74,7 @@ ON CONFLICT DO NOTHING;
 COMMIT;
 
 BEGIN;
-DO $$ BEGIN IF current_user<>'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF; END $$;
+DO $$ BEGIN IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF; END $$;
 INSERT INTO rumo.people(id,organization_id,name,email) VALUES
  ('20000000-0000-4000-8000-000000000014','10000000-0000-4000-8000-000000000001','Comercial de demonstração','comercial@example.invalid'),
  ('20000000-0000-4000-8000-000000000015','10000000-0000-4000-8000-000000000001','Suporte de demonstração','suporte@example.invalid')

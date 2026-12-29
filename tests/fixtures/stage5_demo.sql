@@ -1,7 +1,7 @@
 BEGIN;
 DO $$
 BEGIN
-    IF current_user <> 'rumo_dev' THEN RAISE EXCEPTION 'Somente no banco de desenvolvimento.'; END IF;
+    IF current_user<>'rumo_dev' OR current_setting('rumo.isolated_test',true) IS DISTINCT FROM 'on' THEN RAISE EXCEPTION 'Somente no banco descartável de testes.'; END IF;
 END
 $$;
 
