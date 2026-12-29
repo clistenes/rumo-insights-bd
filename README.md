@@ -23,6 +23,12 @@ docker compose exec -T postgres sh /usr/local/bin/rumo-migrate
 
 O [create-first-admin.sh](create-first-admin.sh) cadastra os acessos individuais em DEV e produção. Execute em Bash na pasta `bd/`, em um terminal administrativo no host do PostgreSQL. O script usa o container em execução, com as migrações aplicadas até pelo menos a 0067. O deploy pode ser repetido sem recriar as contas.
 
+### Primeiro administrador pelo build de produção
+
+O [build da API com Auth0](../api/README.md#preparação-automática-com-auth0) pode criar a aplicação OIDC e o primeiro administrador no Lightsail. Atualize os dois repositórios e aplique as migrações do BD primeiro. Em `api/`, use `./build-production.sh --bootstrap` para preparar ou `./deploy-production.sh --bootstrap` para preparar e publicar. Nesse fluxo, pule o cadastro manual `--first-admin`.
+
+O build usa `--production --check-first-admin` para conferir o banco antes de registrar o cliente no Auth0. Após validar a identidade, usa `--production --ensure-first-admin` para criar o acesso em uma transação. A repetição com o mesmo emissor, `sub` e e-mail reconhece o administrador ativo. Uma concessão revogada, uma conta desativada ou um administrador diferente bloqueia a operação. Os modos automáticos não estão disponíveis em DEV. As operações de empresa continuam no assistente.
+
 ### Preparar as identidades
 
 1. Configure o [login OIDC da API](../api/docs/acesso-individual.md) e use um cliente próprio de cada ambiente. Cadastre no provedor uma identidade para você e outra para a administradora da empresa. Habilite MFA para as duas.

@@ -9,6 +9,10 @@ Uso: ./create-first-admin.sh [--dev | --production] [operação]
   --company        nova empresa e sua primeira conta administradora
   --company-user   conta administradora adicional em uma empresa pelo UUID
 
+Automação da API em produção: --check-first-admin confere o cadastro e
+--ensure-first-admin cria a conta ou reconhece o mesmo administrador ativo.
+Esses modos leem RUMO_FIRST_ADMIN_NAME, RUMO_FIRST_ADMIN_EMAIL e RUMO_FIRST_ADMIN_SUB.
+
 Sem argumentos, escolha o ambiente e a operação no menu.
 Exporte RUMO_OIDC_ISSUER conforme a API. Em produção, exporte também
 RUMO_POSTGRES_PASSWORD_FILE. O usuário já deve existir no provedor com MFA.
@@ -31,7 +35,7 @@ for arg in "$@"; do
     --dev|--production)
       [[ -z $target ]] || fail 'Escolha um único ambiente.'
       target=${arg#--} ;;
-    --first-admin|--company|--company-user)
+    --first-admin|--company|--company-user|--check-first-admin|--ensure-first-admin)
       [[ -z $operation ]] || fail 'Escolha uma única operação.'
       operation=${arg#--} ;;
     -h|--help) usage; exit 0 ;;
@@ -39,6 +43,11 @@ for arg in "$@"; do
   esac
 done
 
+auto=false
+if [[ $operation = check-first-admin || $operation = ensure-first-admin ]]; then
+  [[ $target = production ]] || fail 'A automação exige --production explícito.'
+  auto=true
+fi
 if [[ -z $target ]]; then
   case "$(ask 'Ambiente [1] DEV  [2] Produção:')" in
     1) target=dev ;;
@@ -74,7 +83,7 @@ printf 'Ambiente %s | Emissor %s | Operação %s\n' "$target" "$issuer" "$operat
 company=
 company_id=
 case "$operation" in
-  first-admin) company='Rumo Insights' ;;
+  first-admin|check-first-admin|ensure-first-admin) company='Rumo Insights' ;;
   company) company=$(ask 'Nome da nova empresa:') ;;
   company-user)
     company_id=$(ask 'UUID da empresa existente:')
@@ -86,14 +95,30 @@ SQL
 )
     [[ -n $company ]] || fail 'Empresa indisponível para este emissor.' ;;
 esac
-name=$(ask 'Nome completo da pessoa:')
-email=$(ask 'E-mail individual:')
+if [[ $auto = true ]]; then
+  name=${RUMO_FIRST_ADMIN_NAME:?Informe o nome da primeira pessoa administradora}
+  email=${RUMO_FIRST_ADMIN_EMAIL:?Informe o e-mail individual}
+  subject=${RUMO_FIRST_ADMIN_SUB:?Informe o identificador sub do provedor}
+  for value in "$name" "$email" "$subject"; do
+    [[ $value != *[[:cntrl:]]* && $value != [[:space:]]* && $value != *[[:space:]] ]] ||
+      fail 'Dados de cadastro com caracteres de controle ou espaços nas extremidades.'
+  done
+else
+  name=$(ask 'Nome completo da pessoa:')
+  email=$(ask 'E-mail individual:')
+  subject=$(ask 'Identificador sub do usuário neste cliente OIDC (não cole o token):')
+fi
 [[ $email =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ && ${#email} -le 254 ]] || fail 'E-mail inválido.'
-subject=$(ask 'Identificador sub do usuário neste cliente OIDC (não cole o token):')
 [[ ${#subject} -le 255 && $subject != *[[:space:]]* ]] || fail 'Confira o identificador sub.'
-printf 'Conceder administração de %s a %s <%s> em %s.\n' "$company" "$name" "$email" "$target"
-[[ $(ask 'Digite CRIAR para confirmar:') = CRIAR ]] || fail 'Cadastro cancelado.'
+if [[ $auto = false ]]; then
+  printf 'Conceder administração de %s a %s <%s> em %s.\n' "$company" "$name" "$email" "$target"
+  [[ $(ask 'Digite CRIAR para confirmar:') = CRIAR ]] || fail 'Cadastro cancelado.'
+fi
 
 "${db[@]}" -q -v operation="$operation" -v issuer="$issuer" -v subject="$subject" \
   -v company="$company" -v org="$company_id" -v name="$name" -v email="$email" < provision-account.sql
+if [[ $auto = true ]]; then
+  printf 'Verificação do primeiro administrador concluída.\n'
+  exit 0
+fi
 printf 'Cadastro concluído. Use “Entrar com minha conta” e conclua o MFA no provedor.\n'

@@ -13,10 +13,26 @@ DECLARE
     grant_id uuid;
     audit jsonb;
 BEGIN
-    IF operation NOT IN ('first-admin', 'company', 'company-user')
+    IF operation NOT IN ('first-admin', 'check-first-admin', 'ensure-first-admin', 'company', 'company-user')
        OR (operation='company-user') <> (existing IS NOT NULL)
        OR length(full_name) NOT BETWEEN 1 AND 150 OR length(company) NOT BETWEEN 1 AND 200 THEN
         RAISE EXCEPTION 'Confira a operação, o nome da pessoa (até 150 caracteres) e da empresa (até 200).';
+    END IF;
+
+    -- On retry, accept only the same active administrator. Never restore a revoked grant.
+    IF operation IN ('check-first-admin','ensure-first-admin') THEN
+        SELECT o.id,a.id,g.role_code INTO empresa,conta,papel
+        FROM rumo.accounts a JOIN rumo.people p ON p.id=a.person_id
+        JOIN rumo.organizations o ON o.id=p.organization_id
+        JOIN rumo.access_grants g ON g.account_id=a.id AND g.organization_id=o.id
+        WHERE a.identity_issuer=provider AND a.identity_subject=subject AND lower(btrim(p.email))=lower(address)
+          AND o.kind='rumo' AND g.role_code='rumo_admin' AND g.revoked_at IS NULL
+          AND (g.expires_at IS NULL OR g.expires_at>now()) AND a.disabled_at IS NULL
+          AND p.archived_at IS NULL AND o.archived_at IS NULL;
+        IF FOUND THEN
+            RETURN NEXT;
+            RETURN;
+        END IF;
     END IF;
 
     IF EXISTS (SELECT FROM rumo.accounts a JOIN rumo.people p ON p.id=a.person_id
@@ -25,7 +41,7 @@ BEGIN
         RAISE EXCEPTION 'Identidade ou e-mail já cadastrado neste emissor. Nenhum acesso foi alterado.';
     END IF;
 
-    IF operation='first-admin' THEN
+    IF operation IN ('first-admin','check-first-admin','ensure-first-admin') THEN
         IF EXISTS (SELECT FROM rumo.organizations o WHERE o.kind='rumo'
                    AND rumo.organization_in_issuer(o.id,provider)) THEN
             RAISE EXCEPTION 'A instalação já tem uma organização Rumo. O primeiro acesso não pode ser repetido.';
@@ -52,8 +68,11 @@ BEGIN
                    AND rumo.organization_in_issuer(o.id,provider)) THEN
             RAISE EXCEPTION 'Nome de organização já cadastrado. Confira o UUID e use --company-user.';
         END IF;
+        IF operation='check-first-admin' THEN
+            RETURN;
+        END IF;
         INSERT INTO rumo.organizations(kind,name)
-          VALUES (CASE WHEN operation='first-admin' THEN 'rumo' ELSE 'client' END,company) RETURNING id INTO empresa;
+          VALUES (CASE WHEN papel='rumo_admin' THEN 'rumo' ELSE 'client' END,company) RETURNING id INTO empresa;
         INSERT INTO rumo.audit_events(organization_id,action,resource_type,resource_id,details)
           VALUES (empresa,'organization.created','organization',empresa,audit);
     ELSE

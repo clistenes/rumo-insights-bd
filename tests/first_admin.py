@@ -87,6 +87,30 @@ exec "$DOCKER_BIN" exec -i "$TEST_DB" "$@"
                 assert query("SELECT count(*) FROM rumo.accounts WHERE identity_issuer='rumo-local-demo'") == "0"
                 assert query("SELECT count(*) FROM rumo.accounts WHERE disabled_at IS NULL") == "3"
                 assert query("SELECT count(*) FROM rumo.access_grants WHERE revoked_at IS NULL") == "3"
+            admin_issuer = "https://production.example.test/"
+            env.update(RUMO_FIRST_ADMIN_NAME="Ana", RUMO_FIRST_ADMIN_EMAIL="ana@example.test",
+                       RUMO_FIRST_ADMIN_SUB="auth0|individual")
+            if target == "dev":
+                create("ensure-first-admin", issuer=admin_issuer, ok=False)
+            else:
+                create("check-first-admin", issuer=admin_issuer)
+                assert query("SELECT count(*) FROM rumo.accounts") == "3"
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    assert all(pool.map(lambda _: create("ensure-first-admin", issuer=admin_issuer), range(2)))
+                create("check-first-admin", issuer=admin_issuer)
+                create("ensure-first-admin", issuer=admin_issuer)
+                assert query("SELECT count(*) FROM rumo.accounts") == "4"
+                assert query("SELECT count(*) FROM rumo.audit_events") == "11"
+                assert query("""SELECT count(*) FROM rumo.access_grants g JOIN rumo.accounts a ON a.id=g.account_id
+                                WHERE a.identity_subject='auth0|individual' AND g.role_code='rumo_admin'""") == "1"
+                env["RUMO_FIRST_ADMIN_EMAIL"] = "other@example.test"
+                create("ensure-first-admin", issuer=admin_issuer, ok=False)
+                env["RUMO_FIRST_ADMIN_EMAIL"] = "ana@example.test"
+                query("""UPDATE rumo.access_grants SET revoked_at=now() WHERE account_id IN
+                         (SELECT id FROM rumo.accounts WHERE identity_subject='auth0|individual')""")
+                create("check-first-admin", issuer=admin_issuer, ok=False)
+                create("ensure-first-admin", issuer=admin_issuer, ok=False)
+                assert query("SELECT count(*) FROM rumo.access_grants WHERE revoked_at IS NULL") == "3"
             print(target, "OK", flush=True)
     finally:
         docker("stop", "-t", "2", db)
